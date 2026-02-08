@@ -97,6 +97,53 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 	if (&htim6 == htim) { // 1000Hz
   }
 }
+int16_t read_encoder1_value(void)
+{
+  int32_t count_t = 0;
+  uint32_t enc_buff = TIM1->CNT;
+  TIM1->CNT = 0;
+  if (enc_buff > 0x8fffffff)
+  {
+    count_t = (int32_t)enc_buff*-1;
+  }
+  else
+  {
+    count_t = (int32_t)enc_buff;
+  }
+  return (int16_t)count_t;
+}
+
+int16_t read_encoder2_value(void)
+{
+  int32_t count_t = 0;
+  uint32_t enc_buff = TIM2->CNT;
+  TIM2->CNT = 0;
+  if (enc_buff > 0x8fffffff)
+  {
+    count_t = (int32_t)enc_buff*-1;
+  }
+  else
+  {
+    count_t = (int32_t)enc_buff;
+  }
+  return (int16_t)count_t;
+}
+
+int16_t read_encoder3_value(void)
+{
+  int32_t count_t = 0;
+  uint32_t enc_buff = TIM8->CNT;
+  TIM8->CNT = 0;
+  if (enc_buff > 0x8fffffff)
+  {
+    count_t = (int32_t)enc_buff*-1;
+  }
+  else
+  {
+    count_t = (int32_t)enc_buff;
+  }
+  return (int16_t)count_t;
+}
 
 int _write(int file,char *ptr,int len)
 {
@@ -143,6 +190,9 @@ int main(void)
   /* USER CODE BEGIN 2 */
   if (HAL_OK != interboard_comms_CAN_RxTxSettings_init(&TxHeader)) Error_Handler();
   HAL_TIM_Base_Start_IT(&htim6);
+  HAL_TIM_Encoder_Start(&htim1, TIM_CHANNEL_ALL);
+  HAL_TIM_Encoder_Start(&htim2, TIM_CHANNEL_ALL);
+  HAL_TIM_Encoder_Start(&htim8, TIM_CHANNEL_ALL);
   /* USER CODE END 2 */
 
   /* Infinite loop */
