@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
+#include <math.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -31,12 +32,14 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define CAN_ID_MACRO_kaetekudasai 0x7FE // example CAN ID macro for testing
+
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
-
+#define CAN_ID_MACRO_kaetekudasai 0x7FE // example CAN ID macro for testing
+#define R 30//mm  //radious of wheel
+#define PPR 2000 //pulses per revolution
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -161,6 +164,12 @@ int main(void)
 
   /* USER CODE BEGIN 1 */
   setbuf(stdout, NULL);
+  double value1 = 0;
+  double value2 = 0;
+  double value3 = 0;
+  double deg1 = 0.0f; //[rad]
+  double deg2 = 0.0f; //[rad]
+  double deg3 = 0.0f; //[rad]
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -199,7 +208,24 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+    value1 = read_encoder1_value();
+    value2 = read_encoder2_value();
+    value3 = read_encoder3_value();
     
+    deg1 += ((value1/PPR)*2*M_PI);
+    deg2 += ((value2/PPR)*2*M_PI);
+    deg3 += ((value3/PPR)*2*M_PI);
+
+    
+    printf(">");
+    printf("value1:%d,",(int16_t)value1);
+    printf("degree1:%d[mdeg],",(int16_t)deg1);
+    printf("value2:%d,",(int16_t)value2);
+    printf("degree2:%d[mdeg],",(int16_t)deg2);
+    printf("value3:%d,",(int16_t)value3);
+    printf("degree3:%d[mdeg],",(int16_t)deg3);
+    printf("\r\n");
+    HAL_Delay(10);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
