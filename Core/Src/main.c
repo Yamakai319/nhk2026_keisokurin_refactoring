@@ -229,11 +229,14 @@ int main(void)
     value2 = read_encoder2_value();
     value3 = read_encoder3_value();
     
-    deg1 += ((value1/PPR)*2*M_PI);
-    deg2 += ((value2/PPR)*2*M_PI);
-    deg3 += ((value3/PPR)*2*M_PI);
+    deg1 = ((value1/PPR)*2*M_PI);
+    deg2 = ((value2/PPR)*2*M_PI);
+    deg3 = ((value3/PPR)*2*M_PI);
 
-    
+    dxl = ((-L_3*sin(THETA_3)-L_2*sin(THETA_2))*deg1 + L_1*sin(THETA_1)*(deg2 + deg3)) * R / (L_2*sin(THETA_2)+L_3*sin(THETA_3)) ;
+    dyl = (-L_3*sin(THETA_3)*deg2 + L_2*sin(THETA_2)*deg3) * R / (L_2*sin(THETA_2)+L_3*sin(THETA_3));
+    dΘl = (deg2 + deg3) * R / (L_2*sin(THETA_2)+L_3*sin(THETA_3));
+
     printf(">");
     printf("value1:%d,",(int16_t)value1);
     printf("degree1:%d[mdeg],",(int16_t)deg1);
