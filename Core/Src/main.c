@@ -40,6 +40,13 @@
 #define CAN_ID_MACRO_kaetekudasai 0x7FE // example CAN ID macro for testing
 #define R 30//mm  //radious of wheel
 #define PPR 2000 //pulses per revolution
+#define L_1 234.15 //[mm]
+#define L_2 178.44 //[mm]
+#define L_3 178.44 //[mm]
+#define THETA_1 M_PI/2 //[rad]
+#define THETA_2 M_PI/3 //[rad]
+#define THETA_3 M_PI*4/3 //[rad]
+
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -55,6 +62,7 @@ UART_HandleTypeDef huart2;
 /* USER CODE BEGIN PV */
 FDCAN_TxHeaderTypeDef TxHeader;
 /* USER CODE END PV */
+
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
@@ -170,6 +178,15 @@ int main(void)
   double deg1 = 0.0f; //[rad]
   double deg2 = 0.0f; //[rad]
   double deg3 = 0.0f; //[rad]
+  double d_dist1 = 0.0f; //[cm]
+  double d_dist2 = 0.0f; //[cm]
+  double d_dist3 = 0.0f; //[cm]
+  double x = 0.0f; //[cm]
+  double y = 0.0f; //[cm]
+  double Θ = 0.0f; //[rad]
+  double dxl;
+  double dyl;
+  double dΘl;
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
