@@ -178,9 +178,6 @@ int main(void)
   double deg1 = 0.0f; //[rad]
   double deg2 = 0.0f; //[rad]
   double deg3 = 0.0f; //[rad]
-  double d_dist1 = 0.0f; //[cm]
-  double d_dist2 = 0.0f; //[cm]
-  double d_dist3 = 0.0f; //[cm]
   double x = 0.0f; //[cm]
   double y = 0.0f; //[cm]
   double Θ = 0.0f; //[rad]
@@ -237,6 +234,10 @@ int main(void)
     dyl = (-L_3*sin(THETA_3)*deg2 + L_2*sin(THETA_2)*deg3) * R / (L_2*sin(THETA_2)+L_3*sin(THETA_3));
     dΘl = (deg2 + deg3) * R / (L_2*sin(THETA_2)+L_3*sin(THETA_3));
 
+    x += dxl*cos(Θ + dΘl/2) - dyl*sin(Θ + dΘl/2);
+    y += dxl*sin(Θ + dΘl/2) + dyl*cos(Θ + dΘl/2);
+    Θ += dΘl;
+
     printf(">");
     printf("value1:%d,",(int16_t)value1);
     printf("degree1:%d[mdeg],",(int16_t)deg1);
@@ -244,6 +245,9 @@ int main(void)
     printf("degree2:%d[mdeg],",(int16_t)deg2);
     printf("value3:%d,",(int16_t)value3);
     printf("degree3:%d[mdeg],",(int16_t)deg3);
+    printf("x:%d,",(int16_t)x);
+    printf("y:%d,",(int16_t)y);
+    printf("Θ:%d,",(int16_t)Θ);
     printf("\r\n");
     HAL_Delay(10);
     /* USER CODE END WHILE */
