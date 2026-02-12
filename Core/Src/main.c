@@ -61,8 +61,26 @@ UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 FDCAN_TxHeaderTypeDef TxHeader;
-/* USER CODE END PV */
+double value1 = 0;
+double value2 = 0;
+double value3 = 0;
+double deg1 = 0.0f; //[rad]
+double deg2 = 0.0f; //[rad]
+double deg3 = 0.0f; //[rad]
+double x = 0.0f; //[cm]
+double y = 0.0f; //[cm]
+double Θ = 0.0f; //[rad]
+double dxl;
+double dyl;
+double dΘl;
 
+double cos_1 = 2;
+double sin_1 = 2;
+double cos_2 = 2;
+double sin_2 = 2;
+double cos_3 = 2;
+double sin_3 = 2;
+/* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
@@ -106,6 +124,21 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 	if (&htim6 == htim) { // 1000Hz
+    value1 = read_encoder1_value();
+    value2 = read_encoder2_value();
+    value3 = read_encoder3_value();
+    
+    deg1 = ((value1/PPR)*2*M_PI);
+    deg2 = ((value2/PPR)*2*M_PI);
+    deg3 = ((value3/PPR)*2*M_PI);
+
+    dxl = ((-L_3*sin(THETA_3)-L_2*sin(THETA_2))*deg1 + L_1*sin(THETA_1)*(deg2 + deg3)) * R / (L_2*sin(THETA_2)+L_3*sin(THETA_3)) ;
+    dyl = (-L_3*sin(THETA_3)*deg2 + L_2*sin(THETA_2)*deg3) * R / (L_2*sin(THETA_2)+L_3*sin(THETA_3));
+    dΘl = (deg2 + deg3) * R / (L_2*sin(THETA_2)+L_3*sin(THETA_3));
+
+    x += dxl*cos(Θ + dΘl/2) - dyl*sin(Θ + dΘl/2);
+    y += dxl*sin(Θ + dΘl/2) + dyl*cos(Θ + dΘl/2);
+    Θ += dΘl;
   }
 }
 int16_t read_encoder1_value(void)
@@ -192,7 +225,12 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
-
+  cos_1 = cos(THETA_1);
+  sin_1 = sin(THETA_1);
+  cos_2 = cos(THETA_2);
+  sin_2 = sin(THETA_2);
+  cos_3 = cos(THETA_3);
+  sin_3 = sin(THETA_3);
   /* USER CODE END Init */
 
   /* Configure the system clock */
