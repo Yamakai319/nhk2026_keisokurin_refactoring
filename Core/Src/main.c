@@ -219,7 +219,7 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 	if (&htim6 == htim && sin_3 != 2) { // 1000Hz
     value1 = (float)read_encoder1_value();
-    value2 = (float)read_encoder2_value();
+    value2 = -(float)read_encoder2_value();
     value3 = (float)read_encoder3_value();
     
     float dt = 0.001f;
@@ -229,18 +229,19 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 
     dxl = ((-L_3*sin_3-L_2*sin_2)*deg1 + L_1*sin_1*(deg2 + deg3)) * R / (L_2*sin_2+L_3*sin_3) ;
     dyl = (-L_3*sin_3*deg2 + L_2*sin_2*deg3) * R / (L_2*sin_2+L_3*sin_3);
-    dwl = (deg2 + deg3) * R / (L_2*sin_2+L_3*sin_3);
+    dwl = -(deg2 + deg3) * R / (L_2*sin_2+L_3*sin_3);
 
     //x += dxl*cos(w + dwl/2) - dyl*sin(w + dwl/2);
     //y += dxl*sin(w + dwl/2) + dyl*cos(w + dwl/2);
-    w += dwl;
-    x += dxl;
-    y += dyl;
 
     // 移動平均を計算（計算負荷は非常に低い）
     filtered_x = update_ma_isr(&avg_x, dxl)/1000.0; //mに変換 
     filtered_y = update_ma_isr(&avg_y, dyl)/1000.0; //mに変換
     filtered_theta = update_ma_isr(&avg_theta, dwl);
+
+    w += filtered_x*dt;
+    x += filtered_y*dt;
+    y += filtered_theta*dt;
 
     float txdata_f[3] = {filtered_x, filtered_y, filtered_theta};
     uint8_t txdata_u8[12] = {0};
@@ -313,7 +314,7 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    /*value1 = read_encoder1_value();
+    value1 = read_encoder1_value();
     value2 = read_encoder2_value();
     value3 = read_encoder3_value();
     
@@ -321,11 +322,11 @@ int main(void)
     deg2 = ((value2/PPR)*2*M_PI);
     deg3 = ((value3/PPR)*2*M_PI);
 
-    dxl = ((-L_3*sin_3-L_2*sin_2)*deg1 + L_1*sin_1*(deg2 + deg3)) * R / (L_2*sin_2+L_3*sin_3) ;
+    /*dxl = ((-L_3*sin_3-L_2*sin_2)*deg1 + L_1*sin_1*(deg2 + deg3)) * R / (L_2*sin_2+L_3*sin_3) ;
     dyl = (-L_3*sin_3*deg2 + L_2*sin_2*deg3) * R / (L_2*sin_2+L_3*sin_3);
-    dΘl = (deg2 + deg3) * R / (L_2*sin_2+L_3*sin_3);
+    dwl = (deg2 + deg3) * R / (L_2*sin_2+L_3*sin_3);
 
-    x += dxl*cos(Θ + dΘl/2) - dyl*sin(Θ + dΘl/2);
+    x += dxl*cos(w + dΘl/2) - dyl*sin(Θ + dΘl/2);
     y += dxl*sin(Θ + dΘl/2) + dyl*cos(Θ + dΘl/2);
     Θ += dΘl;
 
@@ -341,6 +342,7 @@ int main(void)
     printf("Θ:%d,",(int16_t)Θ);
     printf("\r\n");*/
 
+    /*デバッグ用*/
     //printf("1:%f,2:%f,3:%f\r\n",value1,value2, value3);
     printf("x:%f,y:%f,w:%f\r\n",x,y,w);
     //printf("v1:%f,v2:%f,v3:%f,d1:%f,d2:%f,d3:%f\r\n",dxl,dyl,dwl,filtered_x,filtered_y,filtered_theta);
