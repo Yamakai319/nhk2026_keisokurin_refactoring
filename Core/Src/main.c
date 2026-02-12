@@ -233,8 +233,8 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     //Θ += dΘl;
 
     // 移動平均を計算（計算負荷は非常に低い）
-    filtered_x = update_ma_isr(&avg_x, dxl);
-    filtered_y = update_ma_isr(&avg_y, dyl);
+    filtered_x = update_ma_isr(&avg_x, dxl)/1000; //mに変換 
+    filtered_y = update_ma_isr(&avg_y, dyl)/1000; //mに変換
     filtered_theta = update_ma_isr(&avg_theta, dΘl);
 
     float txdata_f[3] = {filtered_x, filtered_y, filtered_theta};
@@ -268,8 +268,8 @@ int main(void)
   double deg1 = 0.0f; //[rad]
   double deg2 = 0.0f; //[rad]
   double deg3 = 0.0f; //[rad]
-  double x = 0.0f; //[cm]
-  double y = 0.0f; //[cm]
+  double x = 0.0f; //[mm]
+  double y = 0.0f; //[mm]
   double Θ = 0.0f; //[rad]
   double dxl;
   double dyl;
@@ -320,7 +320,7 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    value1 = read_encoder1_value();
+    /*value1 = read_encoder1_value();
     value2 = read_encoder2_value();
     value3 = read_encoder3_value();
     
@@ -347,7 +347,7 @@ int main(void)
     printf("y:%d,",(int16_t)y);
     printf("Θ:%d,",(int16_t)Θ);
     printf("\r\n");
-    HAL_Delay(10);
+    HAL_Delay(10);*/
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
