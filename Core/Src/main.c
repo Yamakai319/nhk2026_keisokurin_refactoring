@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
+#include <stdlib.h>
 #include <math.h>
 /* USER CODE END Includes */
 
@@ -46,7 +47,7 @@
 #define THETA_1 M_PI/2 //[rad]
 #define THETA_2 M_PI/3 //[rad]
 #define THETA_3 M_PI*4/3 //[rad]
-
+#define AVG_WINDOW_SIZE 25
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -80,6 +81,7 @@ double cos_2 = 2;
 double sin_2 = 2;
 double cos_3 = 2;
 double sin_3 = 2;
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -96,51 +98,17 @@ void interboard_comms_CAN_filter_init(FDCAN_FilterTypeDef *Hfdcan_Filter_Setting
 void interboard_comms_CAN_txheader_init(FDCAN_TxHeaderTypeDef *Htxheader);
 HAL_StatusTypeDef interboard_comms_CAN_RxTxSettings_init(FDCAN_TxHeaderTypeDef *Htxheader);
 HAL_StatusTypeDef CAN_SEND(uint32_t CANID, uint8_t *txdata, FDCAN_HandleTypeDef *hfdcan, FDCAN_TxHeaderTypeDef *htxheader);
+typedef struct {
+    float buffer[AVG_WINDOW_SIZE]; // 静的に確保
+    int index;
+    int count;
+    double sum;
+} MovingAvgData;
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs){
-	if (RESET != (RxFifo1ITs & FDCAN_IT_RX_FIFO1_NEW_MESSAGE)) {
-
-    /* Retrieve Rx messages from RX FIFO1 */
-		uint8_t RxData[64] = {};
-    FDCAN_RxHeaderTypeDef RxHeader;
-		if (HAL_OK != HAL_FDCAN_GetRxMessage(&hfdcan1, FDCAN_RX_FIFO1, &RxHeader, RxData)) {
-			printf("fdcan_getrxmessage is error\r\n");
-			Error_Handler();
-		}
-    switch (RxHeader.Identifier)
-    {
-      case CAN_ID_MACRO_kaetekudasai: // change this value for testing. Reccommend to use an ID with privateDefined macro
-        /* code */
-        break;
-      default:
-        // printf("unknown CAN ID received: 0x%03lX\r\n", RxHeader.Identifier); // printf should be commented out within Callback
-        break;
-    }
-	}
-}
-
-void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
-	if (&htim6 == htim) { // 1000Hz
-    value1 = read_encoder1_value();
-    value2 = read_encoder2_value();
-    value3 = read_encoder3_value();
-    
-    deg1 = ((value1/PPR)*2*M_PI);
-    deg2 = ((value2/PPR)*2*M_PI);
-    deg3 = ((value3/PPR)*2*M_PI);
-
-    dxl = ((-L_3*sin(THETA_3)-L_2*sin(THETA_2))*deg1 + L_1*sin(THETA_1)*(deg2 + deg3)) * R / (L_2*sin(THETA_2)+L_3*sin(THETA_3)) ;
-    dyl = (-L_3*sin(THETA_3)*deg2 + L_2*sin(THETA_2)*deg3) * R / (L_2*sin(THETA_2)+L_3*sin(THETA_3));
-    dΘl = (deg2 + deg3) * R / (L_2*sin(THETA_2)+L_3*sin(THETA_3));
-
-    x += dxl*cos(Θ + dΘl/2) - dyl*sin(Θ + dΘl/2);
-    y += dxl*sin(Θ + dΘl/2) + dyl*cos(Θ + dΘl/2);
-    Θ += dΘl;
-  }
-}
+static MovingAvgData avg_x, avg_y, avg_theta;
 int16_t read_encoder1_value(void)
 {
   int32_t count_t = 0;
@@ -194,6 +162,75 @@ int _write(int file,char *ptr,int len)
   HAL_UART_Transmit(&huart2, (uint8_t*)ptr, len, 10);
   return len;
 }
+
+void init_averages(MovingAvgData *ma) {
+    for(int i = 0; i < AVG_WINDOW_SIZE; i++) ma->buffer[i] = 0.0f;
+    ma->index = 0;
+    ma->count = 0;
+    ma->sum = 0.0f;
+}
+float update_ma_isr(MovingAvgData *ma, float next_val) {
+    // 古い値を引いて新しい値を足す (O(1)の計算)
+    if (ma->count == AVG_WINDOW_SIZE) {
+        ma->sum -= ma->buffer[ma->index];
+    } else {
+        ma->count++;
+    }
+
+    ma->buffer[ma->index] = next_val;
+    ma->sum += next_val;
+    ma->index = (ma->index + 1) % AVG_WINDOW_SIZE;
+
+    return ma->sum / (float)ma->count;
+}
+
+void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs){
+	if (RESET != (RxFifo1ITs & FDCAN_IT_RX_FIFO1_NEW_MESSAGE)) {
+
+    /* Retrieve Rx messages from RX FIFO1 */
+		uint8_t RxData[64] = {};
+    FDCAN_RxHeaderTypeDef RxHeader;
+		if (HAL_OK != HAL_FDCAN_GetRxMessage(&hfdcan1, FDCAN_RX_FIFO1, &RxHeader, RxData)) {
+			printf("fdcan_getrxmessage is error\r\n");
+			Error_Handler();
+		}
+    switch (RxHeader.Identifier)
+    {
+      case CAN_ID_MACRO_kaetekudasai: // change this value for testing. Reccommend to use an ID with privateDefined macro
+        /* code */
+        break;
+      default:
+        // printf("unknown CAN ID received: 0x%03lX\r\n", RxHeader.Identifier); // printf should be commented out within Callback
+        break;
+    }
+	}
+}
+
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
+	if (&htim6 == htim && sin_3 != 2) { // 1000Hz
+    value1 = read_encoder1_value();
+    value2 = read_encoder2_value();
+    value3 = read_encoder3_value();
+    
+    deg1 = ((value1/PPR)*2*M_PI);
+    deg2 = ((value2/PPR)*2*M_PI);
+    deg3 = ((value3/PPR)*2*M_PI);
+
+    dxl = ((-L_3*sin_3-L_2*sin_2)*deg1 + L_1*sin_1*(deg2 + deg3)) * R / (L_2*sin_2+L_3*sin_3) ;
+    dyl = (-L_3*sin_3*deg2 + L_2*sin_2*deg3) * R / (L_2*sin_2+L_3*sin_3);
+    dΘl = (deg2 + deg3) * R / (L_2*sin_2+L_3*sin_3);
+
+    //x += dxl*cos(Θ + dΘl/2) - dyl*sin(Θ + dΘl/2);
+    //y += dxl*sin(Θ + dΘl/2) + dyl*cos(Θ + dΘl/2);
+    //Θ += dΘl;
+
+    // 移動平均を計算（計算負荷は非常に低い）
+    double filtered_x = update_ma_isr(&avg_x, dxl);
+    double filtered_y = update_ma_isr(&avg_y, dyl);
+    double filtered_theta = update_ma_isr(&avg_theta, dΘl);
+  }
+}
+
 /* USER CODE END 0 */
 
 /**
