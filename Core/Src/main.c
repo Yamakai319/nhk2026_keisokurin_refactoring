@@ -39,14 +39,16 @@
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
 #define CAN_ID_MACRO_kaetekudasai 0x7FE // example CAN ID macro for testing
-#define R 30//mm  //radious of wheel
-#define PPR 2000 //pulses per revolution
+#define R 30.0//mm  //radious of wheel
+#define PPR 1000.0 //pulses per revolution
 #define L_1 234.15 //[mm]
 #define L_2 178.44 //[mm]
 #define L_3 178.44 //[mm]
+#define SIN_beta 80.7/178.44
+#define COS_beta 159.15/178.44
 #define PHI_1 M_PI/2 //[rad]
 #define PHI_2 M_PI/3 //[rad]
-#define PHI_3 M_PI*4/3 //[rad]
+#define PHI_3 M_PI*2/3 //[rad]
 #define AVG_WINDOW_SIZE 25
 /* USER CODE END PM */
 
@@ -64,18 +66,18 @@ UART_HandleTypeDef huart2;
 FDCAN_TxHeaderTypeDef TxHeader;
 uint8_t TxData[12] = {};
 
-double value1 = 0;
-double value2 = 0;
-double value3 = 0;
-double deg1 = 0.0f; //[rad]
-double deg2 = 0.0f; //[rad]
-double deg3 = 0.0f; //[rad]
-double x = 0.0f; //[cm]
-double y = 0.0f; //[cm]
-double Θ = 0.0f; //[rad]
-double dxl;
-double dyl;
-double dΘl;
+volatile double value1 = 0;
+volatile double value2 = 0;
+volatile double value3 = 0;
+volatile double deg1 = 0.0f; //[rad]
+volatile double deg2 = 0.0f; //[rad]
+volatile double deg3 = 0.0f; //[rad]
+volatile double x = 0.0f; //[cm]
+volatile double y = 0.0f; //[cm]
+volatile double w = 0.0f; //[rad]
+volatile double dxl;
+volatile double dyl;
+volatile double dwl;
 
 double cos_1 = 2;
 double sin_1 = 2;
@@ -84,9 +86,9 @@ double sin_2 = 2;
 double cos_3 = 2;
 double sin_3 = 2;
 
-double filtered_x;
-double filtered_y;
-double filtered_theta;
+volatile double filtered_x;
+volatile double filtered_y;
+volatile double filtered_theta;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -120,8 +122,8 @@ static MovingAvgData avg_x, avg_y, avg_theta;
 int16_t read_encoder1_value(void)
 {
   int32_t count_t = 0;
-  uint32_t enc_buff = TIM1->CNT;
-  TIM1->CNT = 0;
+  uint32_t enc_buff = TIM2->CNT;
+  TIM2->CNT = 0;
   if (enc_buff > 0x8fffffff)
   {
     count_t = (int32_t)enc_buff*-1;
@@ -136,8 +138,8 @@ int16_t read_encoder1_value(void)
 int16_t read_encoder2_value(void)
 {
   int32_t count_t = 0;
-  uint32_t enc_buff = TIM2->CNT;
-  TIM2->CNT = 0;
+  uint32_t enc_buff = TIM8->CNT;
+  TIM8->CNT = 0;
   if (enc_buff > 0x8fffffff)
   {
     count_t = (int32_t)enc_buff*-1;
@@ -152,8 +154,8 @@ int16_t read_encoder2_value(void)
 int16_t read_encoder3_value(void)
 {
   int32_t count_t = 0;
-  uint32_t enc_buff = TIM8->CNT;
-  TIM8->CNT = 0;
+  uint32_t enc_buff = TIM1->CNT;
+  TIM1->CNT = 0;
   if (enc_buff > 0x8fffffff)
   {
     count_t = (int32_t)enc_buff*-1;
@@ -216,26 +218,29 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 	if (&htim6 == htim && sin_3 != 2) { // 1000Hz
-    value1 = read_encoder1_value();
-    value2 = read_encoder2_value();
-    value3 = read_encoder3_value();
+    value1 = (float)read_encoder1_value();
+    value2 = (float)read_encoder2_value();
+    value3 = (float)read_encoder3_value();
     
-    deg1 = ((value1/PPR)*2*M_PI);
-    deg2 = ((value2/PPR)*2*M_PI);
-    deg3 = ((value3/PPR)*2*M_PI);
+    float dt = 0.001f;
+    deg1 = ((value1/PPR)*2*M_PI) / dt;
+    deg2 = ((value2/PPR)*2*M_PI) / dt;
+    deg3 = ((value3/PPR)*2*M_PI) / dt;
 
     dxl = ((-L_3*sin_3-L_2*sin_2)*deg1 + L_1*sin_1*(deg2 + deg3)) * R / (L_2*sin_2+L_3*sin_3) ;
     dyl = (-L_3*sin_3*deg2 + L_2*sin_2*deg3) * R / (L_2*sin_2+L_3*sin_3);
-    dΘl = (deg2 + deg3) * R / (L_2*sin_2+L_3*sin_3);
+    dwl = (deg2 + deg3) * R / (L_2*sin_2+L_3*sin_3);
 
-    //x += dxl*cos(Θ + dΘl/2) - dyl*sin(Θ + dΘl/2);
-    //y += dxl*sin(Θ + dΘl/2) + dyl*cos(Θ + dΘl/2);
-    //Θ += dΘl;
+    //x += dxl*cos(w + dwl/2) - dyl*sin(w + dwl/2);
+    //y += dxl*sin(w + dwl/2) + dyl*cos(w + dwl/2);
+    w += dwl;
+    x += dxl;
+    y += dyl;
 
     // 移動平均を計算（計算負荷は非常に低い）
-    filtered_x = update_ma_isr(&avg_x, dxl)/1000; //mに変換 
-    filtered_y = update_ma_isr(&avg_y, dyl)/1000; //mに変換
-    filtered_theta = update_ma_isr(&avg_theta, dΘl);
+    filtered_x = update_ma_isr(&avg_x, dxl)/1000.0; //mに変換 
+    filtered_y = update_ma_isr(&avg_y, dyl)/1000.0; //mに変換
+    filtered_theta = update_ma_isr(&avg_theta, dwl);
 
     float txdata_f[3] = {filtered_x, filtered_y, filtered_theta};
     uint8_t txdata_u8[12] = {0};
@@ -262,18 +267,6 @@ int main(void)
 
   /* USER CODE BEGIN 1 */
   setbuf(stdout, NULL);
-  double value1 = 0;
-  double value2 = 0;
-  double value3 = 0;
-  double deg1 = 0.0f; //[rad]
-  double deg2 = 0.0f; //[rad]
-  double deg3 = 0.0f; //[rad]
-  double x = 0.0f; //[mm]
-  double y = 0.0f; //[mm]
-  double Θ = 0.0f; //[rad]
-  double dxl;
-  double dyl;
-  double dΘl;
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -284,10 +277,10 @@ int main(void)
   /* USER CODE BEGIN Init */
   cos_1 = cos(PHI_1);
   sin_1 = sin(PHI_1);
-  cos_2 = cos(PHI_2);
-  sin_2 = sin(PHI_2);
-  cos_3 = cos(PHI_3);
-  sin_3 = sin(PHI_3);
+  cos_2 = SIN_beta;
+  sin_2 = COS_beta;
+  cos_3 = -SIN_beta;
+  sin_3 = COS_beta;
   /* USER CODE END Init */
 
   /* Configure the system clock */
@@ -346,8 +339,12 @@ int main(void)
     printf("x:%d,",(int16_t)x);
     printf("y:%d,",(int16_t)y);
     printf("Θ:%d,",(int16_t)Θ);
-    printf("\r\n");
-    HAL_Delay(10);*/
+    printf("\r\n");*/
+
+    //printf("1:%f,2:%f,3:%f\r\n",value1,value2, value3);
+    printf("x:%f,y:%f,w:%f\r\n",x,y,w);
+    //printf("v1:%f,v2:%f,v3:%f,d1:%f,d2:%f,d3:%f\r\n",dxl,dyl,dwl,filtered_x,filtered_y,filtered_theta);
+    HAL_Delay(10);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
@@ -516,7 +513,7 @@ static void MX_TIM2_Init(void)
   htim2.Instance = TIM2;
   htim2.Init.Prescaler = 0;
   htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim2.Init.Period = 4294967295;
+  htim2.Init.Period = 65535;
   htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
   htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
   sConfig.EncoderMode = TIM_ENCODERMODE_TI12;
