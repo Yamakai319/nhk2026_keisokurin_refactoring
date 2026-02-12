@@ -33,7 +33,7 @@
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+#define CMD_VEL_FEEDBACK 0x101
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -101,8 +101,11 @@ static void MX_TIM8_Init(void);
 /* USER CODE BEGIN PFP */
 void interboard_comms_CAN_filter_init(FDCAN_FilterTypeDef *Hfdcan_Filter_Settings);
 void interboard_comms_CAN_txheader_init(FDCAN_TxHeaderTypeDef *Htxheader);
-HAL_StatusTypeDef interboard_comms_CAN_RxTxSettings_init(FDCAN_TxHeaderTypeDef *Htxheader);
-HAL_StatusTypeDef CAN_SEND(uint32_t CANID, uint8_t *txdata, FDCAN_HandleTypeDef *hfdcan, FDCAN_TxHeaderTypeDef *htxheader);
+HAL_StatusTypeDef interboard_comms_CAN_RxTxSettings_init(FDCAN_TxHeaderTypeDef *Htxheader);HAL_StatusTypeDef CAN_SEND(uint32_t CANID, uint32_t DataLength, uint8_t *txdata, FDCAN_HandleTypeDef *hfdcan, FDCAN_TxHeaderTypeDef *htxheader);
+void u8_to_int(uint8_t *req, int32_t *des, uint32_t uint8_len);
+void u8_to_float(uint8_t *req, float *des, uint32_t uint8_len);
+void float_to_u8(float *req, uint8_t *des, uint32_t float_len);
+void int_to_u8(int32_t *req, uint8_t *des, uint32_t int_len);
 typedef struct {
     float buffer[AVG_WINDOW_SIZE]; // 静的に確保
     int index;
@@ -233,6 +236,11 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     filtered_x = update_ma_isr(&avg_x, dxl);
     filtered_y = update_ma_isr(&avg_y, dyl);
     filtered_theta = update_ma_isr(&avg_theta, dΘl);
+
+    float txdata_f[3] = {filtered_x, filtered_y, filtered_theta};
+    uint8_t txdata_u8[12] = {0};
+    float_to_u8(txdata_f, txdata_u8, 3);
+    CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
   }
 
   TxData[0] = (uint8_t) ( ((int16_t)filtered_x) >> 8);
@@ -760,8 +768,9 @@ HAL_StatusTypeDef interboard_comms_CAN_RxTxSettings_init(FDCAN_TxHeaderTypeDef *
 }
 
 // CAN_SEND(0x7FE, TxData, &hfdcan1, &TxHeader); // example usage
-HAL_StatusTypeDef CAN_SEND(uint32_t CANID, uint8_t *txdata, FDCAN_HandleTypeDef *hfdcan, FDCAN_TxHeaderTypeDef *htxheader)
+HAL_StatusTypeDef CAN_SEND(uint32_t CANID, uint32_t DataLength, uint8_t *txdata, FDCAN_HandleTypeDef *hfdcan, FDCAN_TxHeaderTypeDef *htxheader)
 {
+  htxheader->DataLength = DataLength;
   htxheader->Identifier = CANID;
   if (HAL_OK != HAL_FDCAN_AddMessageToTxFifoQ(hfdcan, htxheader, txdata))
   {
@@ -769,6 +778,58 @@ HAL_StatusTypeDef CAN_SEND(uint32_t CANID, uint8_t *txdata, FDCAN_HandleTypeDef 
     return HAL_ERROR;
   }
   return HAL_OK;
+}
+
+void u8_to_float(uint8_t *req, float *des, uint32_t uint8_len)
+{
+  union IntAndFloat {
+    uint32_t ival;
+    float fval;
+  };
+  for(int i = 0; i < uint8_len/4; i++){
+    uint32_t f32_u32 = ((req[i*4] << 24) | (req[i*4+1] << 16) | (req[i*4+2] << 8) | (req[i*4+3]));
+    union IntAndFloat target;
+    target.ival = f32_u32;
+    des[i] = target.fval;
+  }
+}
+
+void u8_to_int(uint8_t *req, int32_t *des, uint32_t uint8_len)
+{
+  for(int i = 0; i < uint8_len/4; i++){
+    uint32_t u32 = ((req[i*4] << 24) | (req[i*4+1] << 16) | (req[i*4+2] << 8) | (req[i*4+3]));
+    des[i] = (int32_t)u32;
+  }
+}
+
+void float_to_u8(float *req, uint8_t *des, uint32_t float_len)
+{
+  union IntAndFloat {
+    uint32_t ival;
+    float fval;
+  };
+  for (int i = 0; i < float_len; i++)
+  {
+    union IntAndFloat target;
+    target.fval = req[i];
+    uint32_t val = target.ival;
+    des[i*4    ] = (uint8_t)((val >> 24) & 0xff);
+    des[i*4 + 1] = (uint8_t)((val >> 16) & 0xff);
+    des[i*4 + 2] = (uint8_t)((val >>  8) & 0xff);
+    des[i*4 + 3] = (uint8_t)((val      ) & 0xff);
+  }
+}
+
+void int_to_u8(int32_t *req, uint8_t *des, uint32_t int_len)
+{
+  for (int i = 0; i < int_len; i++)
+  {
+    uint32_t val = (uint32_t)req[i];
+    des[i*4    ] = (uint8_t)((val >> 24) & 0xff);
+    des[i*4 + 1] = (uint8_t)((val >> 16) & 0xff);
+    des[i*4 + 2] = (uint8_t)((val >>  8) & 0xff);
+    des[i*4 + 3] = (uint8_t)((val      ) & 0xff);
+  }
 }
 /* USER CODE END 4 */
 
