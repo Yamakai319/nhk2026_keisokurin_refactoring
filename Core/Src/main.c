@@ -62,6 +62,8 @@ UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 FDCAN_TxHeaderTypeDef TxHeader;
+uint8_t TxData[12] = {};
+
 double value1 = 0;
 double value2 = 0;
 double value3 = 0;
@@ -82,6 +84,9 @@ double sin_2 = 2;
 double cos_3 = 2;
 double sin_3 = 2;
 
+double filtered_x;
+double filtered_y;
+double filtered_theta;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -225,10 +230,17 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     //Θ += dΘl;
 
     // 移動平均を計算（計算負荷は非常に低い）
-    double filtered_x = update_ma_isr(&avg_x, dxl);
-    double filtered_y = update_ma_isr(&avg_y, dyl);
-    double filtered_theta = update_ma_isr(&avg_theta, dΘl);
+    filtered_x = update_ma_isr(&avg_x, dxl);
+    filtered_y = update_ma_isr(&avg_y, dyl);
+    filtered_theta = update_ma_isr(&avg_theta, dΘl);
   }
+
+  TxData[0] = (uint8_t) ( ((int16_t)filtered_x) >> 8);
+  TxData[1] = (uint8_t) ( ((int16_t)filtered_x) & 0xff);
+  TxData[2] = (uint8_t) ( ((int16_t)filtered_y) >> 8);
+  TxData[3] = (uint8_t) ( ((int16_t)filtered_y) & 0xff);
+  TxData[4] = (uint8_t) ( ((int16_t)filtered_theta) >> 8);
+  TxData[5] = (uint8_t) ( ((int16_t)filtered_theta) & 0xff);
 }
 
 /* USER CODE END 0 */
@@ -286,6 +298,9 @@ int main(void)
   MX_TIM2_Init();
   MX_TIM8_Init();
   /* USER CODE BEGIN 2 */
+  init_averages(&avg_x);
+  init_averages(&avg_y);
+  init_averages(&avg_theta);
   if (HAL_OK != interboard_comms_CAN_RxTxSettings_init(&TxHeader)) Error_Handler();
   HAL_TIM_Base_Start_IT(&htim6);
   HAL_TIM_Encoder_Start(&htim1, TIM_CHANNEL_ALL);
