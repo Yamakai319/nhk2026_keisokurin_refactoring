@@ -44,9 +44,9 @@
 #define L_1 234.15 //[mm]
 #define L_2 178.44 //[mm]
 #define L_3 178.44 //[mm]
-#define THETA_1 M_PI/2 //[rad]
-#define THETA_2 M_PI/3 //[rad]
-#define THETA_3 M_PI*4/3 //[rad]
+#define PHI_1 M_PI/2 //[rad]
+#define PHI_2 M_PI/3 //[rad]
+#define PHI_3 M_PI*4/3 //[rad]
 #define AVG_WINDOW_SIZE 25
 /* USER CODE END PM */
 
@@ -262,12 +262,12 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
-  cos_1 = cos(THETA_1);
-  sin_1 = sin(THETA_1);
-  cos_2 = cos(THETA_2);
-  sin_2 = sin(THETA_2);
-  cos_3 = cos(THETA_3);
-  sin_3 = sin(THETA_3);
+  cos_1 = cos(PHI_1);
+  sin_1 = sin(PHI_1);
+  cos_2 = cos(PHI_2);
+  sin_2 = sin(PHI_2);
+  cos_3 = cos(PHI_3);
+  sin_3 = sin(PHI_3);
   /* USER CODE END Init */
 
   /* Configure the system clock */
@@ -305,9 +305,9 @@ int main(void)
     deg2 = ((value2/PPR)*2*M_PI);
     deg3 = ((value3/PPR)*2*M_PI);
 
-    dxl = ((-L_3*sin(THETA_3)-L_2*sin(THETA_2))*deg1 + L_1*sin(THETA_1)*(deg2 + deg3)) * R / (L_2*sin(THETA_2)+L_3*sin(THETA_3)) ;
-    dyl = (-L_3*sin(THETA_3)*deg2 + L_2*sin(THETA_2)*deg3) * R / (L_2*sin(THETA_2)+L_3*sin(THETA_3));
-    dΘl = (deg2 + deg3) * R / (L_2*sin(THETA_2)+L_3*sin(THETA_3));
+    dxl = ((-L_3*sin_3-L_2*sin_2)*deg1 + L_1*sin_1*(deg2 + deg3)) * R / (L_2*sin_2+L_3*sin_3) ;
+    dyl = (-L_3*sin_3*deg2 + L_2*sin_2*deg3) * R / (L_2*sin_2+L_3*sin_3);
+    dΘl = (deg2 + deg3) * R / (L_2*sin_2+L_3*sin_3);
 
     x += dxl*cos(Θ + dΘl/2) - dyl*sin(Θ + dΘl/2);
     y += dxl*sin(Θ + dΘl/2) + dyl*cos(Θ + dΘl/2);
