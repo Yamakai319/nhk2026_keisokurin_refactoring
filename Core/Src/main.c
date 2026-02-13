@@ -85,10 +85,12 @@ double cos_2 = 2;
 double sin_2 = 2;
 double cos_3 = 2;
 double sin_3 = 2;
+float dt = 0.001f;
 
 volatile double filtered_x;
 volatile double filtered_y;
 volatile double filtered_theta;
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -222,7 +224,6 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     value2 = -(float)read_encoder2_value();
     value3 = (float)read_encoder3_value();
     
-    float dt = 0.001f;
     deg1 = ((value1/PPR)*2*M_PI) / dt;
     deg2 = ((value2/PPR)*2*M_PI) / dt;
     deg3 = ((value3/PPR)*2*M_PI) / dt;
@@ -239,9 +240,9 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     filtered_y = update_ma_isr(&avg_y, dyl)/1000.0; //mに変換
     filtered_theta = update_ma_isr(&avg_theta, dwl);
 
-    w += filtered_x*dt;
-    x += filtered_y*dt;
-    y += filtered_theta*dt;
+    x += (filtered_x * cos(w) - filtered_y * sin(w)) * dt;
+    y += (filtered_x * sin(w) + filtered_y * cos(w)) * dt;
+    w += filtered_theta * dt;
 
     float txdata_f[3] = {filtered_x, filtered_y, filtered_theta};
     uint8_t txdata_u8[12] = {0};
