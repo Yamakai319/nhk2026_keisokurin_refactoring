@@ -56,7 +56,7 @@ UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 FDCAN_TxHeaderTypeDef TxHeader;
-
+uint8_t whoami, whoami2, whoami3;
 float gyro_x, gyro_y, gyro_z;
 float accel_x, accel_y, accel_z;
 float gyro_x1, gyro_y1, gyro_z1;
@@ -201,7 +201,9 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
-
+  INIT_IMU(1);
+  INIT_IMU(2);
+  INIT_IMU(3);
   /* USER CODE END Init */
 
   /* Configure the system clock */
@@ -232,6 +234,43 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+    /*who am i 読み取り*/
+    //printf("test");
+    whoami = LSM6_Read(0x0F,1);
+    whoami2 = LSM6_Read(0x0F,2);
+    whoami3 = LSM6_Read(0x0F,3);
+
+    uint8_t buffer[12];
+    // IMU1:一括読み出し
+    LSM6_ReadMulti(0x22, buffer, 12, 1);
+    gyro_x1 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
+    gyro_y1 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
+    gyro_z1 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
+
+    accel_x1 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
+    accel_y1 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
+    accel_z1 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
+
+    // IMU2:ジャイロ一括読み出し
+    LSM6_ReadMulti(0x22, buffer, 12, 2);
+    gyro_x2 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
+    gyro_y2 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
+    gyro_z2 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
+
+    accel_x2 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
+    accel_y2 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
+    accel_z2 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
+
+    // IMU3:ジャイロ一括読み出し
+    LSM6_ReadMulti(0x22, buffer, 12, 3);
+    gyro_x3 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
+    gyro_y3 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
+    gyro_z3 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
+
+    accel_x3 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
+    accel_y3 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
+    accel_z3 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
+
     value1 = read_encoder1_value();
     value2 = read_encoder2_value();
     value3 = read_encoder3_value();
