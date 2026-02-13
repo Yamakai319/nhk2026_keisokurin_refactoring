@@ -56,6 +56,21 @@ UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 FDCAN_TxHeaderTypeDef TxHeader;
+
+float gyro_x, gyro_y, gyro_z;
+float accel_x, accel_y, accel_z;
+float gyro_x1, gyro_y1, gyro_z1;
+float gyro_x2, gyro_y2, gyro_z2;
+float gyro_x3, gyro_y3, gyro_z3;
+float accel_x1, accel_y1, accel_z1;
+float accel_x2, accel_y2, accel_z2;
+float accel_x3, accel_y3, accel_z3;
+const float G_sensitivity = 0.070f;
+const float A_sensitivity = 0.488f;
+float cos_30, sin_30;
+
+float roll = 0.0f, pitch = 0.0f;
+float dt = 0.01f; // 10ms (HAL_Delay(10)に基づき)
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
