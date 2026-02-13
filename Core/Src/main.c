@@ -156,6 +156,11 @@ int _write(int file,char *ptr,int len)
   HAL_UART_Transmit(&huart2, (uint8_t*)ptr, len, 10);
   return len;
 }
+
+void LSM6_Write(uint8_t reg, uint8_t data, int port);
+void LSM6_ReadMulti(uint8_t reg, uint8_t* pData, uint16_t size, int port);
+uint8_t LSM6_Read(uint8_t reg, int port);
+void INIT_IMU(int port);
 /* USER CODE END 0 */
 
 /**
@@ -724,6 +729,67 @@ HAL_StatusTypeDef CAN_SEND(uint32_t CANID, uint8_t *txdata, FDCAN_HandleTypeDef 
     return HAL_ERROR;
   }
   return HAL_OK;
+}
+
+void LSM6_Write(uint8_t reg, uint8_t data, int port)
+{
+    GPIO_TypeDef* PORT;
+    uint16_t PIN;
+    uint8_t tx[2];
+    tx[0] = reg & 0x7F;   // Write（MSB=0）
+    tx[1] = data;
+
+    if(port == 1) { PORT = IMU1_CS_GPIO_Port; PIN = IMU1_CS_Pin; }
+    else if(port == 2) { PORT = IMU2_CS_GPIO_Port; PIN = IMU2_CS_Pin; }
+    else { PORT = IMU3_CS_GPIO_Port; PIN = IMU3_CS_Pin; }
+
+    HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_RESET);
+    HAL_SPI_Transmit(&hspi2, tx, 2, HAL_MAX_DELAY);
+    HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_SET);
+}
+
+uint8_t LSM6_Read(uint8_t reg, int port) { //1つのIMUから単独で読み出す場合
+    GPIO_TypeDef* PORT;
+    uint16_t PIN;
+    uint8_t tx = reg | 0x80;  // Read（MSB=1）
+    uint8_t rx = 0;
+
+    if(port == 1) { PORT = IMU1_CS_GPIO_Port; PIN = IMU1_CS_Pin; }
+    else if(port == 2) { PORT = IMU2_CS_GPIO_Port; PIN = IMU2_CS_Pin; }
+    else { PORT = IMU3_CS_GPIO_Port; PIN = IMU3_CS_Pin; }
+
+    HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_RESET); // CS LOW
+    HAL_SPI_Transmit(&hspi2, &tx, 1, HAL_MAX_DELAY); // アドレス送信
+    HAL_SPI_Receive(&hspi2, &rx, 1, HAL_MAX_DELAY); // データ受信
+    HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_SET); // CS HIGH
+
+    return rx;
+}
+
+void LSM6_ReadMulti(uint8_t reg, uint8_t* pData, uint16_t size, int port) { //1つのIMUからまとめて読み出す場合
+    GPIO_TypeDef* PORT;
+    uint16_t PIN;
+    uint8_t tx = reg | 0x80;
+
+    if(port == 1) { PORT = IMU1_CS_GPIO_Port; PIN = IMU1_CS_Pin; }
+    else if(port == 2) { PORT = IMU2_CS_GPIO_Port; PIN = IMU2_CS_Pin; }
+    else { PORT = IMU3_CS_GPIO_Port; PIN = IMU3_CS_Pin; }
+
+    HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_RESET);
+    HAL_SPI_Transmit(&hspi2, &tx, 1, HAL_MAX_DELAY);
+    HAL_SPI_Receive(&hspi2, pData, size, HAL_MAX_DELAY);
+    HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_SET);
+}
+
+void INIT_IMU(int port){
+  /*センサの初期化*/
+  LSM6_Write(0x12, 0x44,port); // CTRL3: reboot,BDU有効化,アドレス自動インクリメント有効化
+  /*ジャイロの初期化*/
+  LSM6_Write(0x15, 0x04,port); // CTRL6: FS=±2000dps
+  LSM6_Write(0x11, 0x06,port); // CTRL2: ODR=120Hz
+  /*加速度の初期化*/
+  LSM6_Write(0x17, 0x03,port); // CTRL8: FS=±16g
+  LSM6_Write(0x10, 0x06,port); // CTRL1: ODR=120Hz
 }
 /* USER CODE END 4 */
 
