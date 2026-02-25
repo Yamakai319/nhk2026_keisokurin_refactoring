@@ -66,6 +66,9 @@ float gyro_x3, gyro_y3, gyro_z3;
 float accel_x1, accel_y1, accel_z1;
 float accel_x2, accel_y2, accel_z2;
 float accel_x3, accel_y3, accel_z3;
+double gyro_x_bias = 0.0f;
+double gyro_y_bias = 0.0f;
+double gyro_z_bias = 0.0f;
 const float G_sensitivity = 0.070f;
 const float A_sensitivity = 0.488f;
 float cos_30, sin_30;
@@ -118,6 +121,38 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 	if (&htim6 == htim) { // 1000Hz
+    
+    whoami = LSM6_Read(0x0F,1);
+    whoami2 = LSM6_Read(0x0F,2);
+    whoami3 = LSM6_Read(0x0F,3);
+
+    uint8_t buffer[12];
+    LSM6_ReadMulti(0x22, buffer, 12, 1); // IMU1:一括読み出し
+    gyro_x1 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
+    gyro_y1 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
+    gyro_z1 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
+
+    accel_x1 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
+    accel_y1 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
+    accel_z1 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
+
+    LSM6_ReadMulti(0x22, buffer, 12, 2); // IMU2:一括読み出し
+    gyro_x2 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
+    gyro_y2 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
+    gyro_z2 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
+
+    accel_x2 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
+    accel_y2 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
+    accel_z2 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
+
+    LSM6_ReadMulti(0x22, buffer, 12, 3); // IMU3:一括読み出し
+    gyro_x3 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
+    gyro_y3 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
+    gyro_z3 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
+
+    accel_x3 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
+    accel_y3 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
+    accel_z3 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
   }
 }
 int16_t read_encoder1_value(void)
@@ -240,40 +275,6 @@ int main(void)
   {
     /*who am i 読み取り*/
     //printf("test");
-    whoami = LSM6_Read(0x0F,1);
-    whoami2 = LSM6_Read(0x0F,2);
-    whoami3 = LSM6_Read(0x0F,3);
-
-    uint8_t buffer[12];
-    // IMU1:一括読み出し
-    LSM6_ReadMulti(0x22, buffer, 12, 1);
-    gyro_x1 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
-    gyro_y1 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
-    gyro_z1 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
-
-    accel_x1 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
-    accel_y1 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
-    accel_z1 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
-
-    // IMU2:一括読み出し
-    LSM6_ReadMulti(0x22, buffer, 12, 2);
-    gyro_x2 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
-    gyro_y2 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
-    gyro_z2 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
-
-    accel_x2 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
-    accel_y2 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
-    accel_z2 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
-
-    // IMU3:一括読み出し
-    LSM6_ReadMulti(0x22, buffer, 12, 3);
-    gyro_x3 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
-    gyro_y3 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
-    gyro_z3 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
-
-    accel_x3 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
-    accel_y3 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
-    accel_z3 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
 
     value1 = read_encoder1_value();
     value2 = read_encoder2_value();
