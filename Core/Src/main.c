@@ -122,10 +122,10 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 	if (&htim6 == htim) { // 1000Hz
-
+    /*
     whoami = LSM6_Read(0x0F,1);
     whoami2 = LSM6_Read(0x0F,2);
-    whoami3 = LSM6_Read(0x0F,3);
+    whoami3 = LSM6_Read(0x0F,3);*/
 
     uint8_t buffer[12];
     LSM6_ReadMulti(0x22, buffer, 12, 1); // IMU1:一括読み出し
@@ -155,6 +155,21 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     gyro_x = (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30)/3.0f - gyro_x_bias;
     gyro_y = (float)( gyro_x2 - gyro_y1*cos_30 - gyro_x1*sin_30 - gyro_x3*sin_30 + gyro_y3*cos_30)/3.0f - gyro_y_bias;
     gyro_z = (float)( gyro_z1 + gyro_z2 + gyro_z3 )/3.0f - gyro_z_bias;
+    accel_x = (float)(-accel_y2 + accel_y1*sin_30 - accel_x1*cos_30 + accel_x3*cos_30 + accel_y3*sin_30)/3.0f;
+    accel_y = (float)( accel_x2 - accel_y1*cos_30 - accel_x1*sin_30 - accel_x3*sin_30 + accel_y3*cos_30)/3.0f;
+    accel_z = (float)( accel_z1 + accel_z2 + accel_z3 )/3.0f;
+
+    if (fabs(gyro_x) < 0.5) gyro_x = 0.0;
+    if (fabs(gyro_y) < 0.5) gyro_y = 0.0;
+    if (fabs(gyro_z) < 0.5) gyro_z = 0.0;
+
+    uint32_t now = HAL_GetTick();
+    dt = (float)(now - last_time) * 0.001f; // 秒単位に変換
+    last_time = now;
+    if (dt <= 0) dt = 0.01f; // 0除算防止
+    MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
+    //getEulerAngles(); //デバッグ用
+    compensateGravity(accel_x, accel_y, accel_z);//重力補正
   }
 }
 int16_t read_encoder1_value(void)
