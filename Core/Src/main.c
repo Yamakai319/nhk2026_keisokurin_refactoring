@@ -76,6 +76,7 @@ float q[4] = {1.0f, 0.0f, 0.0f, 0.0f}; //クォータニオン (w, x, y ,z)
 float beta = 0.1f; //Madgwickフィルタのゲイン
 float roll = 0.0f, pitch = 0.0f;
 float dt = 0.01f; // 10ms (HAL_Delay(10)に基づき)
+uint32_t last_time = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -121,7 +122,7 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 	if (&htim6 == htim) { // 1000Hz
-    
+
     whoami = LSM6_Read(0x0F,1);
     whoami2 = LSM6_Read(0x0F,2);
     whoami3 = LSM6_Read(0x0F,3);
@@ -131,7 +132,6 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     gyro_x1 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
     gyro_y1 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
     gyro_z1 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
-
     accel_x1 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
     accel_y1 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
     accel_z1 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
@@ -140,7 +140,6 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     gyro_x2 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
     gyro_y2 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
     gyro_z2 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
-
     accel_x2 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
     accel_y2 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
     accel_z2 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
@@ -149,10 +148,13 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     gyro_x3 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
     gyro_y3 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
     gyro_z3 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
-
     accel_x3 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
     accel_y3 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
     accel_z3 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
+
+    gyro_x = (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30)/3.0f - gyro_x_bias;
+    gyro_y = (float)( gyro_x2 - gyro_y1*cos_30 - gyro_x1*sin_30 - gyro_x3*sin_30 + gyro_y3*cos_30)/3.0f - gyro_y_bias;
+    gyro_z = (float)( gyro_z1 + gyro_z2 + gyro_z3 )/3.0f - gyro_z_bias;
   }
 }
 int16_t read_encoder1_value(void)
@@ -243,6 +245,35 @@ int main(void)
   INIT_IMU(1);
   INIT_IMU(2);
   INIT_IMU(3);
+  // 起動時に1000回計測して平均をとる
+  for(int i=0; i<1000; i++) {
+    uint8_t buffer6[6];
+    LSM6_ReadMulti(0x22, buffer6, 6, 1); // IMU1:一括読み出し
+    gyro_x1 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
+    gyro_y1 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
+    gyro_z1 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
+
+    LSM6_ReadMulti(0x22, buffer6, 6, 2); // IMU2:一括読み出し
+    gyro_x2 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
+    gyro_y2 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
+    gyro_z2 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
+
+    LSM6_ReadMulti(0x22, buffer6, 6, 3); // IMU3:一括読み出し
+    gyro_x3 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
+    gyro_y3 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
+    gyro_z3 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
+
+    gyro_x_bias += (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30);
+    gyro_y_bias += (float)( gyro_x2 - gyro_y1*cos_30 - gyro_x1*sin_30 - gyro_x3*sin_30 + gyro_y3*cos_30);
+    gyro_z_bias += (float)( gyro_z1 + gyro_z2 + gyro_z3 );
+
+    HAL_Delay(1);
+  }
+  gyro_x_bias = gyro_x_bias *G_sensitivity * 0.001f / 3.0f;
+  gyro_y_bias = gyro_y_bias *G_sensitivity * 0.001f / 3.0f;
+  gyro_z_bias = gyro_z_bias *G_sensitivity * 0.001f / 3.0f;
+  
+  last_time = HAL_GetTick();
   /* USER CODE END Init */
 
   /* Configure the system clock */
