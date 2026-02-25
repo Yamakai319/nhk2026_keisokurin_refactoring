@@ -174,9 +174,9 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     //getEulerAngles(); //デバッグ用
     compensateGravity(accel_x, accel_y, accel_z);//重力補正
 
-    float txdata_f[4] = {q[0], q[1], q[2], q[3]};
+    float txdata_q[4] = {q[0], q[1], q[2], q[3]};
     uint8_t txdata_u8[12] = {0};
-    float_to_u8(txdata_f, txdata_u8, 3);
+    float_to_u8(txdata_q, txdata_u8, 3);
     CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
   }
 }
