@@ -40,6 +40,7 @@
 #define CAN_ID_MACRO_kaetekudasai 0x7FE // example CAN ID macro for testing
 #define R 30//mm  //radious of wheel
 #define PPR 2000 //pulses per revolution
+#define CONV M_PI / 180.0f // 度/秒 を ラジアン/秒 に変換する時に掛ける
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -68,7 +69,8 @@ float accel_x3, accel_y3, accel_z3;
 const float G_sensitivity = 0.070f;
 const float A_sensitivity = 0.488f;
 float cos_30, sin_30;
-
+float q[4] = {1.0f, 0.0f, 0.0f, 0.0f}; //クォータニオン (w, x, y ,z)
+float beta = 0.1f; //Madgwickフィルタのゲイン
 float roll = 0.0f, pitch = 0.0f;
 float dt = 0.01f; // 10ms (HAL_Delay(10)に基づき)
 /* USER CODE END PV */
@@ -176,6 +178,8 @@ void LSM6_Write(uint8_t reg, uint8_t data, int port);
 void LSM6_ReadMulti(uint8_t reg, uint8_t* pData, uint16_t size, int port);
 uint8_t LSM6_Read(uint8_t reg, int port);
 void INIT_IMU(int port);
+float invSqrt(float x);
+void MadgwickAHRSupdateIMU(float gx, float gy, float gz, float ax, float ay, float az, float dt);
 /* USER CODE END 0 */
 
 /**
@@ -251,7 +255,7 @@ int main(void)
     accel_y1 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
     accel_z1 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
 
-    // IMU2:ジャイロ一括読み出し
+    // IMU2:一括読み出し
     LSM6_ReadMulti(0x22, buffer, 12, 2);
     gyro_x2 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
     gyro_y2 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
@@ -261,7 +265,7 @@ int main(void)
     accel_y2 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
     accel_z2 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
 
-    // IMU3:ジャイロ一括読み出し
+    // IMU3:一括読み出し
     LSM6_ReadMulti(0x22, buffer, 12, 3);
     gyro_x3 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
     gyro_y3 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
@@ -844,6 +848,55 @@ void INIT_IMU(int port){
   /*加速度の初期化*/
   LSM6_Write(0x17, 0x03,port); // CTRL8: FS=±16g
   LSM6_Write(0x10, 0x06,port); // CTRL1: ODR=120Hz
+}
+
+float invSqrt(float x){
+  return 1.0f / sqrtf(x);
+}
+
+void MadgwickAHRSupdateIMU(float gx, float gy, float gz, float ax, float ay, float az, float dt){
+  float recipNorm;
+  float s0, s1, s2, s3;
+  float qDot1, qDot2, qDot3, qDot4;
+  float _2q0, _2q1, _2q2, _2q3, _4q0, _4q1, _4q2, _8q1, _8q2, q0q0, q1q1, q2q2, q3q3;
+
+  // 度/秒 を ラジアン/秒 に変換
+  gx *= CONV;
+  gy *= CONV;
+  gz *= CONV;
+
+  // ジャイロによるクォータニオンの変化率
+  qDot1 = 0.5f * (-q[1] * gx - q[2] * gy - q[3] * gz);
+  qDot2 = 0.5f * (q[0] * gx + q[2] * gz - q[3] * gy);
+  qDot3 = 0.5f * (q[0] * gy - q[1] * gz + q[3] * gx);
+  qDot4 = 0.5f * (q[0] * gz + q[1] * gy - q[2] * gx);
+
+  // 加速度が有効な場合のみ補正計算を行う
+  if(!((ax == 0.0f) && (ay == 0.0f) && (az == 0.0f))) {
+    recipNorm = invSqrt(ax * ax + ay * ay + az * az);
+    ax *= recipNorm; ay *= recipNorm; az *= recipNorm;
+
+    // 勾配降下法の計算
+    _2q0 = 2.0f * q[0]; _2q1 = 2.0f * q[1]; _2q2 = 2.0f * q[2]; _2q3 = 2.0f * q[3];
+    _4q0 = 4.0f * q[0]; _4q1 = 4.0f * q[1]; _4q2 = 4.0f * q[2];
+    _8q1 = 8.0f * q[1]; _8q2 = 8.0f * q[2];
+    q0q0 = q[0] * q[0]; q1q1 = q[1] * q[1]; q2q2 = q[2] * q[2]; q3q3 = q[3] * q[3];
+
+    s0 = _4q0 * q2q2 + _2q2 * ax + _4q0 * q1q1 - _2q1 * ay;
+    s1 = _4q1 * q3q3 - _2q3 * ax + 4.0f * q0q0 * q[1] - _2q0 * ay - _4q1 + _8q1 * q1q1 + _8q1 * q2q2 + _4q1 * az;
+    s2 = 4.0f * q0q0 * q[2] + _2q0 * ax + _4q2 * q3q3 - _2q3 * ay - _4q2 + _8q2 * q1q1 + _8q2 * q2q2 + _4q2 * az;
+    s3 = 4.0f * q1q1 * q[3] - _2q1 * ax + 4.0f * q2q2 * q[3] - _2q2 * ay;
+
+    recipNorm = invSqrt(s0 * s0 + s1 * s1 + s2 * s2 + s3 * s3);
+    s0 *= recipNorm; s1 *= recipNorm; s2 *= recipNorm; s3 *= recipNorm;
+
+    qDot1 -= beta * s0; qDot2 -= beta * s1; qDot3 -= beta * s2; qDot4 -= beta * s3;
+  }
+
+  // 積分してクォータニオンを更新
+  q[0] += qDot1 * dt; q[1] += qDot2 * dt; q[2] += qDot3 * dt; q[3] += qDot4 * dt;
+  recipNorm = invSqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+  q[0] *= recipNorm; q[1] *= recipNorm; q[2] *= recipNorm; q[3] *= recipNorm;
 }
 /* USER CODE END 4 */
 
