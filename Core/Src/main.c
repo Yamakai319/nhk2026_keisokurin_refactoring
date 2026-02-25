@@ -268,6 +268,8 @@ int main(void)
   INIT_IMU(1);
   INIT_IMU(2);
   INIT_IMU(3);
+  cos_30 = sqrt(3)/2;
+  sin_30 = 0.50f;
   // 起動時に1000回計測して平均をとる
   for(int i=0; i<1000; i++) {
     uint8_t buffer6[6];
