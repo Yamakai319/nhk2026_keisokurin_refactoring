@@ -138,13 +138,13 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     whoami3 = LSM6_Read(0x0F,3);
 
     uint8_t buffer[12];
-    /*LSM6_ReadMulti(0x22, buffer, 12, 1); // IMU1:一括読み出し
+    LSM6_ReadMulti(0x22, buffer, 12, 1); // IMU1:一括読み出し
     gyro_x1 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
     gyro_y1 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
     gyro_z1 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
     accel_x1 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
     accel_y1 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
-    accel_z1 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;*/
+    accel_z1 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
 
     LSM6_ReadMulti(0x22, buffer, 12, 2); // IMU2:一括読み出し
     gyro_x2 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
@@ -154,27 +154,27 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     accel_y2 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
     accel_z2 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
 
-    /*LSM6_ReadMulti(0x22, buffer, 12, 3); // IMU3:一括読み出し
+    LSM6_ReadMulti(0x22, buffer, 12, 3); // IMU3:一括読み出し
     gyro_x3 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
     gyro_y3 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
     gyro_z3 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
     accel_x3 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
     accel_y3 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
-    accel_z3 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;*/
+    accel_z3 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
 
-    /*gyro_x = (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30)/3.0f - gyro_x_bias;
+    gyro_x = (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30)/3.0f - gyro_x_bias;
     gyro_y = (float)( gyro_x2 - gyro_y1*cos_30 - gyro_x1*sin_30 - gyro_x3*sin_30 + gyro_y3*cos_30)/3.0f - gyro_y_bias;
-    gyro_z = (float)( gyro_z1 + gyro_z2 + gyro_z3 )/3.0f - gyro_z_bias;*/
-    gyro_x = (float)(-gyro_y2) - gyro_x_bias;
+    gyro_z = (float)( gyro_z1 + gyro_z2 + gyro_z3 )/3.0f - gyro_z_bias;
+    /*gyro_x = (float)(-gyro_y2) - gyro_x_bias;
     gyro_y = (float)( gyro_x2) - gyro_y_bias;
-    gyro_z = (float)( gyro_z2) - gyro_z_bias;
+    gyro_z = (float)( gyro_z2) - gyro_z_bias;*/
 
-    /*accel_x = (float)(-accel_y2 + accel_y1*sin_30 - accel_x1*cos_30 + accel_x3*cos_30 + accel_y3*sin_30)/3.0f;
+    accel_x = (float)(-accel_y2 + accel_y1*sin_30 - accel_x1*cos_30 + accel_x3*cos_30 + accel_y3*sin_30)/3.0f;
     accel_y = (float)( accel_x2 - accel_y1*cos_30 - accel_x1*sin_30 - accel_x3*sin_30 + accel_y3*cos_30)/3.0f;
-    accel_z = (float)( accel_z1 + accel_z2 + accel_z3 )/3.0f;*/
-    accel_x = (float)(-accel_y2);//3.0f;
+    accel_z = (float)( accel_z1 + accel_z2 + accel_z3 )/3.0f;
+    /*accel_x = (float)(-accel_y2);//3.0f;
     accel_y = (float)( accel_x2);//3.0f;
-    accel_z = (float)( accel_z2);//3.0f;
+    accel_z = (float)( accel_z2);//3.0f;*/
 
     if (fabs(gyro_x) < 0.5) gyro_x = 0.0;
     if (fabs(gyro_y) < 0.5) gyro_y = 0.0;
