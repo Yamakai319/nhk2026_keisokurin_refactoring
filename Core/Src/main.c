@@ -105,6 +105,7 @@ void INIT_IMU(int port);
 float invSqrt(float x);
 void MadgwickAHRSupdateIMU(float gx, float gy, float gz, float ax, float ay, float az, float dt);
 void getEulerAngles();
+void resetBias();
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -1000,6 +1001,47 @@ void getEulerAngles(){
   roll  = atan2f(2.0f * (q[0] * q[1] + q[2] * q[3]), 1.0f - 2.0f * (q[1] * q[1] + q[2] * q[2])) * 57.29578f;
   pitch = asinf(2.0f * (q[0] * q[2] - q[3] * q[1])) * 57.29578f;
   yaw   = atan2f(2.0f * (q[0] * q[3] + q[1] * q[2]), 1.0f - 2.0f * (q[2] * q[2] + q[3] * q[3])) * 57.29578f;
+}
+
+void resetBias(){
+  // 起動時に1000回計測して平均をとる
+  gyro_x_bias = 0.0f;
+  gyro_y_bias = 0.0f;
+  gyro_z_bias = 0.0f;
+  bias_set = 0;
+  for(int i=0; i<1000; i++) {
+    uint8_t buffer6[6];
+    LSM6_ReadMulti(0x22, buffer6, 6, 1); // IMU1:一括読み出し
+    gyro_x1 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
+    gyro_y1 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
+    gyro_z1 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
+
+    LSM6_ReadMulti(0x22, buffer6, 6, 2); // IMU2:一括読み出し
+    gyro_x2 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
+    gyro_y2 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
+    gyro_z2 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
+
+    LSM6_ReadMulti(0x22, buffer6, 6, 3); // IMU3:一括読み出し
+    gyro_x3 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
+    gyro_y3 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
+    gyro_z3 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
+
+    gyro_x_bias += (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30);
+    gyro_y_bias += (float)( gyro_x2 - gyro_y1*cos_30 - gyro_x1*sin_30 - gyro_x3*sin_30 + gyro_y3*cos_30);
+    gyro_z_bias += (float)( gyro_z1 + gyro_z2 + gyro_z3 );
+
+    /*gyro_x_bias += (float)(-gyro_y2);
+    gyro_y_bias += (float)( gyro_x2);
+    gyro_z_bias += (float)( gyro_z2);*/
+
+    HAL_Delay(1);
+  }
+  gyro_x_bias = gyro_x_bias *G_sensitivity * 0.001f / 3.0f;
+  gyro_y_bias = gyro_y_bias *G_sensitivity * 0.001f / 3.0f;
+  gyro_z_bias = gyro_z_bias *G_sensitivity * 0.001f / 3.0f;
+  bias_set = 1;
+  
+  last_time = HAL_GetTick();
 }
 
 void u8_to_float(uint8_t *req, float *des, uint32_t uint8_len)
