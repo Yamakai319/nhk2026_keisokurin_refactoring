@@ -174,7 +174,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     accel_z = (float)( accel_z1 + accel_z2 + accel_z3 )/3.0f;*/
     accel_x = (float)(-accel_y2);//3.0f;
     accel_y = (float)( accel_x2);//3.0f;
-    accel_z = (float)( accel_z1);//3.0f;
+    accel_z = (float)( accel_z2);//3.0f;
 
     if (fabs(gyro_x) < 0.5) gyro_x = 0.0;
     if (fabs(gyro_y) < 0.5) gyro_y = 0.0;
@@ -356,8 +356,8 @@ int main(void)
     //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
     //printf("accel_x:%d,accel_y:%d,accel_z:%d\r\n",(int)accel_x,(int)accel_y,(int)accel_z);
     //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
-    //printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]);
-    printf("yaw:%.2f,pitch:%.2f,roll:%.2f",yaw,pitch,roll);
+    printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]);
+    //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
     /*printf(">");
     printf("value1:%d,",(int16_t)value1);
     printf("degree1:%d[mdeg],",(int16_t)deg1);
