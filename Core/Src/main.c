@@ -72,7 +72,7 @@ double gyro_z_bias = 0.0f;
 const float G_sensitivity = 0.070f;
 const float A_sensitivity = 0.488f;
 float cos_30, sin_30;
-float q[4] = {1.0f, 0.0f, 0.0f, 0.0f}; //クォータニオン (w, x, y ,z)
+int bias_set;
 float beta = 0.1f; //Madgwickフィルタのゲイン
 float roll, pitch, yaw;
 float dt = 0.01f; // 10ms (HAL_Delay(10)に基づき)
@@ -97,10 +97,7 @@ void u8_to_int(uint8_t *req, int32_t *des, uint32_t uint8_len);
 void u8_to_float(uint8_t *req, float *des, uint32_t uint8_len);
 void float_to_u8(float *req, uint8_t *des, uint32_t float_len);
 void int_to_u8(int32_t *req, uint8_t *des, uint32_t int_len);
-/* USER CODE END PFP */
 
-/* Private user code ---------------------------------------------------------*/
-/* USER CODE BEGIN 0 */
 void LSM6_Write(uint8_t reg, uint8_t data, int port);
 void LSM6_ReadMulti(uint8_t reg, uint8_t* pData, uint16_t size, int port);
 uint8_t LSM6_Read(uint8_t reg, int port);
@@ -108,6 +105,11 @@ void INIT_IMU(int port);
 float invSqrt(float x);
 void MadgwickAHRSupdateIMU(float gx, float gy, float gz, float ax, float ay, float az, float dt);
 void getEulerAngles();
+/* USER CODE END PFP */
+
+/* Private user code ---------------------------------------------------------*/
+/* USER CODE BEGIN 0 */
+float q[4] = {1.0f, 0.0f, 0.0f, 0.0f};
 void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs){
 	if (RESET != (RxFifo1ITs & FDCAN_IT_RX_FIFO1_NEW_MESSAGE)) {
 
@@ -131,7 +133,7 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 }
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
-	if (&htim6 == htim) { // 1000Hz
+	if (&htim6 == htim && bias_set == 1) { // 1000Hz
     
     whoami = LSM6_Read(0x0F,1);
     whoami2 = LSM6_Read(0x0F,2);
@@ -185,11 +187,12 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     last_time = now;
     if (dt <= 0) dt = 0.01f; // 0除算防止
     MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
-    getEulerAngles(); //デバッグ用
+    //getEulerAngles(); //デバッグ用
     //compensateGravity(accel_x, accel_y, accel_z);//重力補正
 
     float txdata_q[4] = {q[0], q[1], q[2], q[3]};
     uint8_t txdata_u8[12] = {0};
+
     float_to_u8(txdata_q, txdata_u8, 3);
     CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
   }
@@ -304,6 +307,10 @@ int main(void)
   cos_30 = sqrt(3)/2;
   sin_30 = 0.50f;
   // 起動時に1000回計測して平均をとる
+  gyro_x_bias = 0.0f;
+  gyro_y_bias = 0.0f;
+  gyro_z_bias = 0.0f;
+  bias_set = 0;
   for(int i=0; i<1000; i++) {
     uint8_t buffer6[6];
     LSM6_ReadMulti(0x22, buffer6, 6, 1); // IMU1:一括読み出し
@@ -334,6 +341,7 @@ int main(void)
   gyro_x_bias = gyro_x_bias *G_sensitivity * 0.001f / 3.0f;
   gyro_y_bias = gyro_y_bias *G_sensitivity * 0.001f / 3.0f;
   gyro_z_bias = gyro_z_bias *G_sensitivity * 0.001f / 3.0f;
+  bias_set = 1;
   
   last_time = HAL_GetTick();
   /* USER CODE END 2 */
