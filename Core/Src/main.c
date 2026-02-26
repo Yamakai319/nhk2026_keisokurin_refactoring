@@ -101,6 +101,13 @@ void int_to_u8(int32_t *req, uint8_t *des, uint32_t int_len);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+void LSM6_Write(uint8_t reg, uint8_t data, int port);
+void LSM6_ReadMulti(uint8_t reg, uint8_t* pData, uint16_t size, int port);
+uint8_t LSM6_Read(uint8_t reg, int port);
+void INIT_IMU(int port);
+float invSqrt(float x);
+void MadgwickAHRSupdateIMU(float gx, float gy, float gz, float ax, float ay, float az, float dt);
+
 void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs){
 	if (RESET != (RxFifo1ITs & FDCAN_IT_RX_FIFO1_NEW_MESSAGE)) {
 
@@ -131,13 +138,13 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     whoami3 = LSM6_Read(0x0F,3);*/
 
     uint8_t buffer[12];
-    LSM6_ReadMulti(0x22, buffer, 12, 1); // IMU1:一括読み出し
+    /*LSM6_ReadMulti(0x22, buffer, 12, 1); // IMU1:一括読み出し
     gyro_x1 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
     gyro_y1 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
     gyro_z1 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
     accel_x1 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
     accel_y1 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
-    accel_z1 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
+    accel_z1 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;*/
 
     LSM6_ReadMulti(0x22, buffer, 12, 2); // IMU2:一括読み出し
     gyro_x2 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
@@ -147,20 +154,27 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     accel_y2 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
     accel_z2 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
 
-    LSM6_ReadMulti(0x22, buffer, 12, 3); // IMU3:一括読み出し
+    /*LSM6_ReadMulti(0x22, buffer, 12, 3); // IMU3:一括読み出し
     gyro_x3 = ((int16_t)(buffer[1] << 8 | buffer[0])) * G_sensitivity;
     gyro_y3 = ((int16_t)(buffer[3] << 8 | buffer[2])) * G_sensitivity;
     gyro_z3 = ((int16_t)(buffer[5] << 8 | buffer[4])) * G_sensitivity;
     accel_x3 = ((int16_t)(buffer[7] << 8 | buffer[6])) * A_sensitivity;
     accel_y3 = ((int16_t)(buffer[9] << 8 | buffer[8])) * A_sensitivity;
-    accel_z3 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;
+    accel_z3 = ((int16_t)(buffer[11] << 8 | buffer[10])) * A_sensitivity;*/
 
-    gyro_x = (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30)/3.0f - gyro_x_bias;
+    /*gyro_x = (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30)/3.0f - gyro_x_bias;
     gyro_y = (float)( gyro_x2 - gyro_y1*cos_30 - gyro_x1*sin_30 - gyro_x3*sin_30 + gyro_y3*cos_30)/3.0f - gyro_y_bias;
-    gyro_z = (float)( gyro_z1 + gyro_z2 + gyro_z3 )/3.0f - gyro_z_bias;
-    accel_x = (float)(-accel_y2 + accel_y1*sin_30 - accel_x1*cos_30 + accel_x3*cos_30 + accel_y3*sin_30)/3.0f;
+    gyro_z = (float)( gyro_z1 + gyro_z2 + gyro_z3 )/3.0f - gyro_z_bias;*/
+    gyro_x = (float)(-gyro_y2);
+    gyro_y = (float)( gyro_x2);
+    gyro_z = (float)( gyro_z2);
+
+    /*accel_x = (float)(-accel_y2 + accel_y1*sin_30 - accel_x1*cos_30 + accel_x3*cos_30 + accel_y3*sin_30)/3.0f;
     accel_y = (float)( accel_x2 - accel_y1*cos_30 - accel_x1*sin_30 - accel_x3*sin_30 + accel_y3*cos_30)/3.0f;
-    accel_z = (float)( accel_z1 + accel_z2 + accel_z3 )/3.0f;
+    accel_z = (float)( accel_z1 + accel_z2 + accel_z3 )/3.0f;*/
+    accel_x = (float)(-accel_y2);//3.0f;
+    accel_y = (float)( accel_x2);//3.0f;
+    accel_z = (float)( accel_z1);//3.0f;
 
     if (fabs(gyro_x) < 0.5) gyro_x = 0.0;
     if (fabs(gyro_y) < 0.5) gyro_y = 0.0;
@@ -172,7 +186,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     if (dt <= 0) dt = 0.01f; // 0除算防止
     MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
     //getEulerAngles(); //デバッグ用
-    compensateGravity(accel_x, accel_y, accel_z);//重力補正
+    //compensateGravity(accel_x, accel_y, accel_z);//重力補正
 
     float txdata_q[4] = {q[0], q[1], q[2], q[3]};
     uint8_t txdata_u8[12] = {0};
@@ -233,13 +247,6 @@ int _write(int file,char *ptr,int len)
   HAL_UART_Transmit(&huart2, (uint8_t*)ptr, len, 10);
   return len;
 }
-
-void LSM6_Write(uint8_t reg, uint8_t data, int port);
-void LSM6_ReadMulti(uint8_t reg, uint8_t* pData, uint16_t size, int port);
-uint8_t LSM6_Read(uint8_t reg, int port);
-void INIT_IMU(int port);
-float invSqrt(float x);
-void MadgwickAHRSupdateIMU(float gx, float gy, float gz, float ax, float ay, float az, float dt);
 /* USER CODE END 0 */
 
 /**
@@ -273,30 +280,34 @@ int main(void)
   // 起動時に1000回計測して平均をとる
   for(int i=0; i<1000; i++) {
     uint8_t buffer6[6];
-    LSM6_ReadMulti(0x22, buffer6, 6, 1); // IMU1:一括読み出し
+    /*LSM6_ReadMulti(0x22, buffer6, 6, 1); // IMU1:一括読み出し
     gyro_x1 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
     gyro_y1 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
-    gyro_z1 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
+    gyro_z1 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));*/
 
     LSM6_ReadMulti(0x22, buffer6, 6, 2); // IMU2:一括読み出し
     gyro_x2 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
     gyro_y2 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
     gyro_z2 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
 
-    LSM6_ReadMulti(0x22, buffer6, 6, 3); // IMU3:一括読み出し
+    /*LSM6_ReadMulti(0x22, buffer6, 6, 3); // IMU3:一括読み出し
     gyro_x3 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
     gyro_y3 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
-    gyro_z3 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
+    gyro_z3 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));*/
 
-    gyro_x_bias += (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30);
-    gyro_y_bias += (float)( gyro_x2 - gyro_y1*cos_30 - gyro_x1*sin_30 - gyro_x3*sin_30 + gyro_y3*cos_30);
-    gyro_z_bias += (float)( gyro_z1 + gyro_z2 + gyro_z3 );
+    //gyro_x_bias += (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30);
+    //gyro_y_bias += (float)( gyro_x2 - gyro_y1*cos_30 - gyro_x1*sin_30 - gyro_x3*sin_30 + gyro_y3*cos_30);
+    //gyro_z_bias += (float)( gyro_z1 + gyro_z2 + gyro_z3 );
+
+    gyro_x_bias += (float)(-gyro_y2);
+    gyro_y_bias += (float)( gyro_x2);
+    gyro_z_bias += (float)( gyro_z2);
 
     HAL_Delay(1);
   }
-  gyro_x_bias = gyro_x_bias *G_sensitivity * 0.001f / 3.0f;
-  gyro_y_bias = gyro_y_bias *G_sensitivity * 0.001f / 3.0f;
-  gyro_z_bias = gyro_z_bias *G_sensitivity * 0.001f / 3.0f;
+  gyro_x_bias = gyro_x_bias *G_sensitivity * 0.001f;// / 3.0f;
+  gyro_y_bias = gyro_y_bias *G_sensitivity * 0.001f;// / 3.0f;
+  gyro_z_bias = gyro_z_bias *G_sensitivity * 0.001f;// / 3.0f;
   
   last_time = HAL_GetTick();
   /* USER CODE END Init */
@@ -340,15 +351,16 @@ int main(void)
     deg2 += ((value2/PPR)*2*M_PI);
     deg3 += ((value3/PPR)*2*M_PI);
 
-    
-    printf(">");
+    printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
+    //printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]);
+    /*printf(">");
     printf("value1:%d,",(int16_t)value1);
     printf("degree1:%d[mdeg],",(int16_t)deg1);
     printf("value2:%d,",(int16_t)value2);
     printf("degree2:%d[mdeg],",(int16_t)deg2);
     printf("value3:%d,",(int16_t)value3);
     printf("degree3:%d[mdeg],",(int16_t)deg3);
-    printf("\r\n");
+    printf("\r\n");*/
     HAL_Delay(10);
     /* USER CODE END WHILE */
 
@@ -885,15 +897,29 @@ uint8_t LSM6_Read(uint8_t reg, int port) { //1つのIMUから単独で読み出�
 void LSM6_ReadMulti(uint8_t reg, uint8_t* pData, uint16_t size, int port) { //1つのIMUからまとめて読み出す場合
     GPIO_TypeDef* PORT;
     uint16_t PIN;
-    uint8_t tx = reg | 0x80;
+    //uint8_t tx = reg | 0x80;
 
     if(port == 1) { PORT = IMU1_CS_GPIO_Port; PIN = IMU1_CS_Pin; }
     else if(port == 2) { PORT = IMU2_CS_GPIO_Port; PIN = IMU2_CS_Pin; }
     else { PORT = IMU3_CS_GPIO_Port; PIN = IMU3_CS_Pin; }
 
-    HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_RESET);
+    /*HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_RESET);
     HAL_SPI_Transmit(&hspi2, &tx, 1, HAL_MAX_DELAY);
     HAL_SPI_Receive(&hspi2, pData, size, HAL_MAX_DELAY);
+    HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_SET);*/
+
+    uint8_t tx_buf[13] = {0};
+    uint8_t rx_buf[13] = {0};
+    tx_buf[0] = reg | 0x80;
+
+    HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_RESET);
+    // 送信と受信を同時に行う（サイズは アドレス1byte + データ分）
+    if(HAL_SPI_TransmitReceive(&hspi2, tx_buf, rx_buf, size + 1, HAL_MAX_DELAY) == HAL_OK) {
+        // rx_buf[0]はアドレス送信時のゴミなので、rx_buf[1]からコピー
+        for(int i = 0; i < size; i++) {
+            pData[i] = rx_buf[i + 1];
+        }
+    }
     HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_SET);
 }
 
