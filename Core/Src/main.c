@@ -22,6 +22,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
+#include <stdlib.h>
 #include <math.h>
 /* USER CODE END Includes */
 
@@ -39,8 +40,18 @@
 /* USER CODE BEGIN PM */
 #define CAN_ID_MACRO_kaetekudasai 0x7FE // example CAN ID macro for testing
 #define R 30//mm  //radious of wheel
-#define PPR 2000 //pulses per revolution
 #define CONV M_PI / 180.0f // 度/秒 を ラジアン/秒 に変換する時に掛ける
+#define R 30.0//mm  //radious of wheel
+#define PPR 1000.0 //pulses per revolution
+#define L_1 234.15 //[mm]
+#define L_2 178.44 //[mm]
+#define L_3 178.44 //[mm]
+#define SIN_beta 80.7/178.44
+#define COS_beta 159.15/178.44
+#define PHI_1 M_PI/2 //[rad]
+#define PHI_2 M_PI/3 //[rad]
+#define PHI_3 M_PI*2/3 //[rad]
+#define AVG_WINDOW_SIZE 25
 /* USER CODE END PM */
 
 /* Private variables ---------------------------------------------------------*/
@@ -75,8 +86,34 @@ float cos_30, sin_30;
 int bias_set;
 float beta = 0.1f; //Madgwickフィルタのゲイン
 float roll, pitch, yaw;
-float dt = 0.01f; // 10ms (HAL_Delay(10)に基づき)
+float dt;
 uint32_t last_time = 0;
+uint8_t TxData[12] = {};
+
+volatile double value1 = 0;
+volatile double value2 = 0;
+volatile double value3 = 0;
+volatile double deg1 = 0.0f; //[rad]
+volatile double deg2 = 0.0f; //[rad]
+volatile double deg3 = 0.0f; //[rad]
+volatile double x = 0.0f; //[cm]
+volatile double y = 0.0f; //[cm]
+volatile double w = 0.0f; //[rad]
+volatile double dxl;
+volatile double dyl;
+volatile double dwl;
+
+double cos_1 = 2;
+double sin_1 = 2;
+double cos_2 = 2;
+double sin_2 = 2;
+double cos_3 = 2;
+double sin_3 = 2;
+
+volatile double filtered_x;
+volatile double filtered_y;
+volatile double filtered_theta;
+
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -106,11 +143,93 @@ float invSqrt(float x);
 void MadgwickAHRSupdateIMU(float gx, float gy, float gz, float ax, float ay, float az, float dt);
 void getEulerAngles();
 void resetBias();
+typedef struct {
+    float buffer[AVG_WINDOW_SIZE]; // 静的に確保
+    int index;
+    int count;
+    double sum;
+} MovingAvgData;
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 float q[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+static MovingAvgData avg_x, avg_y, avg_theta;
+int16_t read_encoder1_value(void)
+{
+  int32_t count_t = 0;
+  uint32_t enc_buff = TIM2->CNT;
+  TIM2->CNT = 0;
+  if (enc_buff > 0x8fffffff)
+  {
+    count_t = (int32_t)enc_buff*-1;
+  }
+  else
+  {
+    count_t = (int32_t)enc_buff;
+  }
+  return (int16_t)count_t;
+}
+
+int16_t read_encoder2_value(void)
+{
+  int32_t count_t = 0;
+  uint32_t enc_buff = TIM8->CNT;
+  TIM8->CNT = 0;
+  if (enc_buff > 0x8fffffff)
+  {
+    count_t = (int32_t)enc_buff*-1;
+  }
+  else
+  {
+    count_t = (int32_t)enc_buff;
+  }
+  return (int16_t)count_t;
+}
+
+int16_t read_encoder3_value(void)
+{
+  int32_t count_t = 0;
+  uint32_t enc_buff = TIM1->CNT;
+  TIM1->CNT = 0;
+  if (enc_buff > 0x8fffffff)
+  {
+    count_t = (int32_t)enc_buff*-1;
+  }
+  else
+  {
+    count_t = (int32_t)enc_buff;
+  }
+  return (int16_t)count_t;
+}
+
+int _write(int file,char *ptr,int len)
+{
+  HAL_UART_Transmit(&huart2, (uint8_t*)ptr, len, 10);
+  return len;
+}
+
+void init_averages(MovingAvgData *ma) {
+    for(int i = 0; i < AVG_WINDOW_SIZE; i++) ma->buffer[i] = 0.0f;
+    ma->index = 0;
+    ma->count = 0;
+    ma->sum = 0.0f;
+}
+float update_ma_isr(MovingAvgData *ma, float next_val) {
+    // 古い値を引いて新しい値を足す (O(1)の計算)
+    if (ma->count == AVG_WINDOW_SIZE) {
+        ma->sum -= ma->buffer[ma->index];
+    } else {
+        ma->count++;
+    }
+
+    ma->buffer[ma->index] = next_val;
+    ma->sum += next_val;
+    ma->index = (ma->index + 1) % AVG_WINDOW_SIZE;
+
+    return ma->sum / (float)ma->count;
+}
+
 void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs){
 	if (RESET != (RxFifo1ITs & FDCAN_IT_RX_FIFO1_NEW_MESSAGE)) {
 
@@ -195,62 +314,47 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     uint8_t txdata_u8[12] = {0};
 
     float_to_u8(txdata_q, txdata_u8, 3);
+  }
+
+	if (&htim6 == htim && sin_3 != 2) { // 1000Hz
+    value1 = (float)read_encoder1_value();
+    value2 = -(float)read_encoder2_value();
+    value3 = (float)read_encoder3_value();
+    
+    deg1 = ((value1/PPR)*2*M_PI) / dt;
+    deg2 = ((value2/PPR)*2*M_PI) / dt;
+    deg3 = ((value3/PPR)*2*M_PI) / dt;
+
+    dxl = ((-L_3*sin_3-L_2*sin_2)*deg1 + L_1*sin_1*(deg2 + deg3)) * R / (L_2*sin_2+L_3*sin_3) ;
+    dyl = (-L_3*sin_3*deg2 + L_2*sin_2*deg3) * R / (L_2*sin_2+L_3*sin_3);
+    dwl = -(deg2 + deg3) * R / (L_2*sin_2+L_3*sin_3);
+
+    //x += dxl*cos(w + dwl/2) - dyl*sin(w + dwl/2);
+    //y += dxl*sin(w + dwl/2) + dyl*cos(w + dwl/2);
+
+    // 移動平均を計算（計算負荷は非常に低い）
+    filtered_x = update_ma_isr(&avg_x, dxl)/1000.0; //mに変換 
+    filtered_y = update_ma_isr(&avg_y, dyl)/1000.0; //mに変換
+    filtered_theta = update_ma_isr(&avg_theta, dwl);
+
+    x += (filtered_x * cos(w) - filtered_y * sin(w)) * dt;
+    y += (filtered_x * sin(w) + filtered_y * cos(w)) * dt;
+    w += filtered_theta * dt;
+
+    float txdata_f[3] = {filtered_x, filtered_y, filtered_theta};
+    uint8_t txdata_u8[12] = {0};
+    float_to_u8(txdata_f, txdata_u8, 3);
     CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
   }
-}
-int16_t read_encoder1_value(void)
-{
-  int32_t count_t = 0;
-  uint32_t enc_buff = TIM1->CNT;
-  TIM1->CNT = 0;
-  if (enc_buff > 0x8fffffff)
-  {
-    count_t = (int32_t)enc_buff*-1;
-  }
-  else
-  {
-    count_t = (int32_t)enc_buff;
-  }
-  return (int16_t)count_t;
+
+  TxData[0] = (uint8_t) ( ((int16_t)filtered_x) >> 8);
+  TxData[1] = (uint8_t) ( ((int16_t)filtered_x) & 0xff);
+  TxData[2] = (uint8_t) ( ((int16_t)filtered_y) >> 8);
+  TxData[3] = (uint8_t) ( ((int16_t)filtered_y) & 0xff);
+  TxData[4] = (uint8_t) ( ((int16_t)filtered_theta) >> 8);
+  TxData[5] = (uint8_t) ( ((int16_t)filtered_theta) & 0xff);
 }
 
-int16_t read_encoder2_value(void)
-{
-  int32_t count_t = 0;
-  uint32_t enc_buff = TIM2->CNT;
-  TIM2->CNT = 0;
-  if (enc_buff > 0x8fffffff)
-  {
-    count_t = (int32_t)enc_buff*-1;
-  }
-  else
-  {
-    count_t = (int32_t)enc_buff;
-  }
-  return (int16_t)count_t;
-}
-
-int16_t read_encoder3_value(void)
-{
-  int32_t count_t = 0;
-  uint32_t enc_buff = TIM8->CNT;
-  TIM8->CNT = 0;
-  if (enc_buff > 0x8fffffff)
-  {
-    count_t = (int32_t)enc_buff*-1;
-  }
-  else
-  {
-    count_t = (int32_t)enc_buff;
-  }
-  return (int16_t)count_t;
-}
-
-int _write(int file,char *ptr,int len)
-{
-  HAL_UART_Transmit(&huart2, (uint8_t*)ptr, len, 10);
-  return len;
-}
 /* USER CODE END 0 */
 
 /**
@@ -262,12 +366,6 @@ int main(void)
 
   /* USER CODE BEGIN 1 */
   setbuf(stdout, NULL);
-  double value1 = 0;
-  double value2 = 0;
-  double value3 = 0;
-  double deg1 = 0.0f; //[rad]
-  double deg2 = 0.0f; //[rad]
-  double deg3 = 0.0f; //[rad]
   /* USER CODE END 1 */
 
   /* MCU Configuration--------------------------------------------------------*/
@@ -276,7 +374,12 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
-  
+  cos_1 = cos(PHI_1);
+  sin_1 = sin(PHI_1);
+  cos_2 = SIN_beta;
+  sin_2 = COS_beta;
+  cos_3 = -SIN_beta;
+  sin_3 = COS_beta;
   /* USER CODE END Init */
 
   /* Configure the system clock */
@@ -296,6 +399,9 @@ int main(void)
   MX_TIM8_Init();
   MX_SPI2_Init();
   /* USER CODE BEGIN 2 */
+  init_averages(&avg_x);
+  init_averages(&avg_y);
+  init_averages(&avg_theta);
   if (HAL_OK != interboard_comms_CAN_RxTxSettings_init(&TxHeader)) Error_Handler();
   HAL_TIM_Base_Start_IT(&htim6);
   HAL_TIM_Encoder_Start(&htim1, TIM_CHANNEL_ALL);
@@ -368,6 +474,19 @@ int main(void)
     printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]);
     //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
     /*printf(">");
+    deg1 = ((value1/PPR)*2*M_PI);
+    deg2 = ((value2/PPR)*2*M_PI);
+    deg3 = ((value3/PPR)*2*M_PI);
+
+    /*dxl = ((-L_3*sin_3-L_2*sin_2)*deg1 + L_1*sin_1*(deg2 + deg3)) * R / (L_2*sin_2+L_3*sin_3) ;
+    dyl = (-L_3*sin_3*deg2 + L_2*sin_2*deg3) * R / (L_2*sin_2+L_3*sin_3);
+    dwl = (deg2 + deg3) * R / (L_2*sin_2+L_3*sin_3);
+
+    x += dxl*cos(w + dΘl/2) - dyl*sin(Θ + dΘl/2);
+    y += dxl*sin(Θ + dΘl/2) + dyl*cos(Θ + dΘl/2);
+    Θ += dΘl;
+
+    printf(">");
     printf("value1:%d,",(int16_t)value1);
     printf("degree1:%d[mdeg],",(int16_t)deg1);
     printf("value2:%d,",(int16_t)value2);
@@ -375,6 +494,11 @@ int main(void)
     printf("value3:%d,",(int16_t)value3);
     printf("degree3:%d[mdeg],",(int16_t)deg3);
     printf("\r\n");*/
+
+    /*デバッグ用*/
+    //printf("1:%f,2:%f,3:%f\r\n",value1,value2, value3);
+    printf("x:%f,y:%f,w:%f\r\n",x,y,w);
+    //printf("v1:%f,v2:%f,v3:%f,d1:%f,d2:%f,d3:%f\r\n",dxl,dyl,dwl,filtered_x,filtered_y,filtered_theta);
     HAL_Delay(10);
     /* USER CODE END WHILE */
 
