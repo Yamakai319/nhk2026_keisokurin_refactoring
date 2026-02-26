@@ -74,7 +74,7 @@ const float A_sensitivity = 0.488f;
 float cos_30, sin_30;
 float q[4] = {1.0f, 0.0f, 0.0f, 0.0f}; //クォータニオン (w, x, y ,z)
 float beta = 0.1f; //Madgwickフィルタのゲイン
-float roll = 0.0f, pitch = 0.0f;
+float roll, pitch, yaw;
 float dt = 0.01f; // 10ms (HAL_Delay(10)に基づき)
 uint32_t last_time = 0;
 /* USER CODE END PV */
@@ -107,7 +107,7 @@ uint8_t LSM6_Read(uint8_t reg, int port);
 void INIT_IMU(int port);
 float invSqrt(float x);
 void MadgwickAHRSupdateIMU(float gx, float gy, float gz, float ax, float ay, float az, float dt);
-
+void getEulerAngles();
 void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs){
 	if (RESET != (RxFifo1ITs & FDCAN_IT_RX_FIFO1_NEW_MESSAGE)) {
 
@@ -132,10 +132,10 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 	if (&htim6 == htim) { // 1000Hz
-    /*
+    
     whoami = LSM6_Read(0x0F,1);
     whoami2 = LSM6_Read(0x0F,2);
-    whoami3 = LSM6_Read(0x0F,3);*/
+    whoami3 = LSM6_Read(0x0F,3);
 
     uint8_t buffer[12];
     /*LSM6_ReadMulti(0x22, buffer, 12, 1); // IMU1:一括読み出し
@@ -165,9 +165,9 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     /*gyro_x = (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30)/3.0f - gyro_x_bias;
     gyro_y = (float)( gyro_x2 - gyro_y1*cos_30 - gyro_x1*sin_30 - gyro_x3*sin_30 + gyro_y3*cos_30)/3.0f - gyro_y_bias;
     gyro_z = (float)( gyro_z1 + gyro_z2 + gyro_z3 )/3.0f - gyro_z_bias;*/
-    gyro_x = (float)(-gyro_y2);
-    gyro_y = (float)( gyro_x2);
-    gyro_z = (float)( gyro_z2);
+    gyro_x = (float)(-gyro_y2) - gyro_x_bias;
+    gyro_y = (float)( gyro_x2) - gyro_y_bias;
+    gyro_z = (float)( gyro_z2) - gyro_z_bias;
 
     /*accel_x = (float)(-accel_y2 + accel_y1*sin_30 - accel_x1*cos_30 + accel_x3*cos_30 + accel_y3*sin_30)/3.0f;
     accel_y = (float)( accel_x2 - accel_y1*cos_30 - accel_x1*sin_30 - accel_x3*sin_30 + accel_y3*cos_30)/3.0f;
@@ -185,7 +185,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     last_time = now;
     if (dt <= 0) dt = 0.01f; // 0除算防止
     MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
-    //getEulerAngles(); //デバッグ用
+    getEulerAngles(); //デバッグ用
     //compensateGravity(accel_x, accel_y, accel_z);//重力補正
 
     float txdata_q[4] = {q[0], q[1], q[2], q[3]};
@@ -272,6 +272,32 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
+  
+  /* USER CODE END Init */
+
+  /* Configure the system clock */
+  SystemClock_Config();
+
+  /* USER CODE BEGIN SysInit */
+
+  /* USER CODE END SysInit */
+
+  /* Initialize all configured peripherals */
+  MX_GPIO_Init();
+  MX_USART2_UART_Init();
+  MX_FDCAN1_Init();
+  MX_TIM6_Init();
+  MX_TIM1_Init();
+  MX_TIM2_Init();
+  MX_TIM8_Init();
+  MX_SPI2_Init();
+  /* USER CODE BEGIN 2 */
+  if (HAL_OK != interboard_comms_CAN_RxTxSettings_init(&TxHeader)) Error_Handler();
+  HAL_TIM_Base_Start_IT(&htim6);
+  HAL_TIM_Encoder_Start(&htim1, TIM_CHANNEL_ALL);
+  HAL_TIM_Encoder_Start(&htim2, TIM_CHANNEL_ALL);
+  HAL_TIM_Encoder_Start(&htim8, TIM_CHANNEL_ALL);
+
   INIT_IMU(1);
   INIT_IMU(2);
   INIT_IMU(3);
@@ -310,30 +336,6 @@ int main(void)
   gyro_z_bias = gyro_z_bias *G_sensitivity * 0.001f;// / 3.0f;
   
   last_time = HAL_GetTick();
-  /* USER CODE END Init */
-
-  /* Configure the system clock */
-  SystemClock_Config();
-
-  /* USER CODE BEGIN SysInit */
-
-  /* USER CODE END SysInit */
-
-  /* Initialize all configured peripherals */
-  MX_GPIO_Init();
-  MX_USART2_UART_Init();
-  MX_FDCAN1_Init();
-  MX_TIM6_Init();
-  MX_TIM1_Init();
-  MX_TIM2_Init();
-  MX_TIM8_Init();
-  MX_SPI2_Init();
-  /* USER CODE BEGIN 2 */
-  if (HAL_OK != interboard_comms_CAN_RxTxSettings_init(&TxHeader)) Error_Handler();
-  HAL_TIM_Base_Start_IT(&htim6);
-  HAL_TIM_Encoder_Start(&htim1, TIM_CHANNEL_ALL);
-  HAL_TIM_Encoder_Start(&htim2, TIM_CHANNEL_ALL);
-  HAL_TIM_Encoder_Start(&htim8, TIM_CHANNEL_ALL);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -343,16 +345,19 @@ int main(void)
     /*who am i 読み取り*/
     //printf("test");
 
-    value1 = read_encoder1_value();
+    /*value1 = read_encoder1_value();
     value2 = read_encoder2_value();
     value3 = read_encoder3_value();
     
     deg1 += ((value1/PPR)*2*M_PI);
     deg2 += ((value2/PPR)*2*M_PI);
-    deg3 += ((value3/PPR)*2*M_PI);
+    deg3 += ((value3/PPR)*2*M_PI);*/
 
-    printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
+    //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
+    //printf("accel_x:%d,accel_y:%d,accel_z:%d\r\n",(int)accel_x,(int)accel_y,(int)accel_z);
+    //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
     //printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]);
+    printf("yaw:%.2f,pitch:%.2f,roll:%.2f",yaw,pitch,roll);
     /*printf(">");
     printf("value1:%d,",(int16_t)value1);
     printf("degree1:%d[mdeg],",(int16_t)deg1);
@@ -481,7 +486,7 @@ static void MX_SPI2_Init(void)
   hspi2.Init.CLKPolarity = SPI_POLARITY_HIGH;
   hspi2.Init.CLKPhase = SPI_PHASE_2EDGE;
   hspi2.Init.NSS = SPI_NSS_SOFT;
-  hspi2.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_8;
+  hspi2.Init.BaudRatePrescaler = SPI_BAUDRATEPRESCALER_64;
   hspi2.Init.FirstBit = SPI_FIRSTBIT_MSB;
   hspi2.Init.TIMode = SPI_TIMODE_DISABLE;
   hspi2.Init.CRCCalculation = SPI_CRCCALCULATION_DISABLE;
@@ -981,6 +986,12 @@ void MadgwickAHRSupdateIMU(float gx, float gy, float gz, float ax, float ay, flo
   q[0] += qDot1 * dt; q[1] += qDot2 * dt; q[2] += qDot3 * dt; q[3] += qDot4 * dt;
   recipNorm = invSqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
   q[0] *= recipNorm; q[1] *= recipNorm; q[2] *= recipNorm; q[3] *= recipNorm;
+}
+
+void getEulerAngles(){
+  roll  = atan2f(2.0f * (q[0] * q[1] + q[2] * q[3]), 1.0f - 2.0f * (q[1] * q[1] + q[2] * q[2])) * 57.29578f;
+  pitch = asinf(2.0f * (q[0] * q[2] - q[3] * q[1])) * 57.29578f;
+  yaw   = atan2f(2.0f * (q[0] * q[3] + q[1] * q[2]), 1.0f - 2.0f * (q[2] * q[2] + q[3] * q[3])) * 57.29578f;
 }
 
 void u8_to_float(uint8_t *req, float *des, uint32_t uint8_len)
