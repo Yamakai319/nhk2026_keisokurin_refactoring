@@ -69,14 +69,14 @@ UART_HandleTypeDef huart2;
 FDCAN_TxHeaderTypeDef TxHeader;
 uint8_t whoami, whoami2, whoami3;
 //IMU制御の変数
+typedef struct {
+    int16_t gx, gy, gz; //gyro (x,y,z)
+    int16_t ax, ay, az; //accel(x,y,z)
+} IMUData;
+
+IMUData imu[3];
 float gyro_x, gyro_y, gyro_z;
 float accel_x, accel_y, accel_z;
-float gyro_x1, gyro_y1, gyro_z1;
-float gyro_x2, gyro_y2, gyro_z2;
-float gyro_x3, gyro_y3, gyro_z3;
-float accel_x1, accel_y1, accel_z1;
-float accel_x2, accel_y2, accel_z2;
-float accel_x3, accel_y3, accel_z3;
 double gyro_x_bias = 0.0f;
 double gyro_y_bias = 0.0f;
 double gyro_z_bias = 0.0f;
@@ -255,48 +255,24 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 	if (&htim6 == htim) { // 1000Hz
     if (bias_set == 1){ //IMUがONのとき
-      /*whoami = LSM6_Read(0x0F,1);
-      whoami2 = LSM6_Read(0x0F,2);
-      whoami3 = LSM6_Read(0x0F,3);*/
-
       uint8_t buffer[12];
-      LSM6_ReadMulti(0x22, buffer, 12, 1); // IMU1:一括読み出し
-      gyro_x1 = ((int16_t)(buffer[1] << 8 | buffer[0]));
-      gyro_y1 = ((int16_t)(buffer[3] << 8 | buffer[2]));
-      gyro_z1 = ((int16_t)(buffer[5] << 8 | buffer[4]));
-      accel_x1 = ((int16_t)(buffer[7] << 8 | buffer[6]));
-      accel_y1 = ((int16_t)(buffer[9] << 8 | buffer[8]));
-      accel_z1 = ((int16_t)(buffer[11] << 8 | buffer[10]));
+      for (int i=0; i<3; i++){
+        LSM6_ReadMulti(0x22, buffer, 12, i+1); // IMU:一括読み出し
+        imu[i].gx = ((int16_t)(buffer[1] << 8 | buffer[0]));
+        imu[i].gy = ((int16_t)(buffer[3] << 8 | buffer[2]));
+        imu[i].gz = ((int16_t)(buffer[5] << 8 | buffer[4]));
+        imu[i].ax = ((int16_t)(buffer[7] << 8 | buffer[6]));
+        imu[i].ay = ((int16_t)(buffer[9] << 8 | buffer[8]));
+        imu[i].az = ((int16_t)(buffer[11] << 8 | buffer[10]));
+      }
 
-      LSM6_ReadMulti(0x22, buffer, 12, 2); // IMU2:一括読み出し
-      gyro_x2 = ((int16_t)(buffer[1] << 8 | buffer[0]));
-      gyro_y2 = ((int16_t)(buffer[3] << 8 | buffer[2]));
-      gyro_z2 = ((int16_t)(buffer[5] << 8 | buffer[4]));
-      accel_x2 = ((int16_t)(buffer[7] << 8 | buffer[6]));
-      accel_y2 = ((int16_t)(buffer[9] << 8 | buffer[8]));
-      accel_z2 = ((int16_t)(buffer[11] << 8 | buffer[10]));
+      gyro_x = (float)(-imu[1].gy + imu[0].gy*sin_30 - imu[0].gx*cos_30 + imu[2].gx*cos_30 + imu[2].gy*sin_30)*G_sensitivity/3.0f - gyro_x_bias;
+      gyro_y = (float)( imu[1].gx - imu[0].gy*cos_30 - imu[0].gx*sin_30 - imu[2].gx*sin_30 + imu[2].gy*cos_30)*G_sensitivity/3.0f - gyro_y_bias;
+      gyro_z = (float)( imu[0].gz + imu[1].gz + imu[2].gz )*G_sensitivity/3.0f - gyro_z_bias;
 
-      LSM6_ReadMulti(0x22, buffer, 12, 3); // IMU3:一括読み出し
-      gyro_x3 = ((int16_t)(buffer[1] << 8 | buffer[0]));
-      gyro_y3 = ((int16_t)(buffer[3] << 8 | buffer[2]));
-      gyro_z3 = ((int16_t)(buffer[5] << 8 | buffer[4]));
-      accel_x3 = ((int16_t)(buffer[7] << 8 | buffer[6]));
-      accel_y3 = ((int16_t)(buffer[9] << 8 | buffer[8]));
-      accel_z3 = ((int16_t)(buffer[11] << 8 | buffer[10]));
-
-      gyro_x = (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30)*G_sensitivity/3.0f - gyro_x_bias;
-      gyro_y = (float)( gyro_x2 - gyro_y1*cos_30 - gyro_x1*sin_30 - gyro_x3*sin_30 + gyro_y3*cos_30)*G_sensitivity/3.0f - gyro_y_bias;
-      gyro_z = (float)( gyro_z1 + gyro_z2 + gyro_z3 )*G_sensitivity/3.0f - gyro_z_bias;
-      /*gyro_x = (float)(-gyro_y2) - gyro_x_bias;
-      gyro_y = (float)( gyro_x2) - gyro_y_bias;
-      gyro_z = (float)( gyro_z2) - gyro_z_bias;*/
-
-      accel_x = (float)(-accel_y2 + accel_y1*sin_30 - accel_x1*cos_30 + accel_x3*cos_30 + accel_y3*sin_30)*A_sensitivity/3.0f;
-      accel_y = (float)( accel_x2 - accel_y1*cos_30 - accel_x1*sin_30 - accel_x3*sin_30 + accel_y3*cos_30)*A_sensitivity/3.0f;
-      accel_z = (float)( accel_z1 + accel_z2 + accel_z3 )*A_sensitivity/3.0f;
-      /*accel_x = (float)(-accel_y2);//3.0f;
-      accel_y = (float)( accel_x2);//3.0f;
-      accel_z = (float)( accel_z2);//3.0f;*/
+      accel_x = (float)(-imu[1].ay + imu[0].ay*sin_30 - imu[0].ax*cos_30 + imu[2].ax*cos_30 + imu[2].ay*sin_30)*A_sensitivity/3.0f;
+      accel_y = (float)( imu[1].ax - imu[0].ay*cos_30 - imu[0].ax*sin_30 - imu[2].ax*sin_30 + imu[2].ay*cos_30)*A_sensitivity/3.0f;
+      accel_z = (float)( imu[0].az + imu[1].az + imu[2].az )*A_sensitivity/3.0f;
 
       if (fabs(gyro_x) < 0.5) gyro_x = 0.0;
       if (fabs(gyro_y) < 0.5) gyro_y = 0.0;
@@ -375,12 +351,16 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
+  //計測輪用
   cos_1 = cos(PHI_1);
   sin_1 = sin(PHI_1);
   cos_2 = SIN_beta;
   sin_2 = COS_beta;
   cos_3 = -SIN_beta;
   sin_3 = COS_beta;
+  //IMU用
+  cos_30 = sqrt(3)/2;
+  sin_30 = 0.50f;
   /* USER CODE END Init */
 
   /* Configure the system clock */
@@ -412,44 +392,10 @@ int main(void)
   INIT_IMU(1);
   INIT_IMU(2);
   INIT_IMU(3);
-  cos_30 = sqrt(3)/2;
-  sin_30 = 0.50f;
-  // 起動時に1000回計測して平均をとる
-  gyro_x_bias = 0.0f;
-  gyro_y_bias = 0.0f;
-  gyro_z_bias = 0.0f;
-  bias_set = 0;
-  for(int i=0; i<1000; i++) {
-    uint8_t buffer6[6];
-    LSM6_ReadMulti(0x22, buffer6, 6, 1); // IMU1:一括読み出し
-    gyro_x1 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
-    gyro_y1 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
-    gyro_z1 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
-
-    LSM6_ReadMulti(0x22, buffer6, 6, 2); // IMU2:一括読み出し
-    gyro_x2 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
-    gyro_y2 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
-    gyro_z2 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
-
-    LSM6_ReadMulti(0x22, buffer6, 6, 3); // IMU3:一括読み出し
-    gyro_x3 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
-    gyro_y3 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
-    gyro_z3 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
-
-    gyro_x_bias += (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30);
-    gyro_y_bias += (float)( gyro_x2 - gyro_y1*cos_30 - gyro_x1*sin_30 - gyro_x3*sin_30 + gyro_y3*cos_30);
-    gyro_z_bias += (float)( gyro_z1 + gyro_z2 + gyro_z3 );
-
-    /*gyro_x_bias += (float)(-gyro_y2);
-    gyro_y_bias += (float)( gyro_x2);
-    gyro_z_bias += (float)( gyro_z2);*/
-
-    HAL_Delay(1);
-  }
-  gyro_x_bias = gyro_x_bias *G_sensitivity * 0.001f / 3.0f;
-  gyro_y_bias = gyro_y_bias *G_sensitivity * 0.001f / 3.0f;
-  gyro_z_bias = gyro_z_bias *G_sensitivity * 0.001f / 3.0f;
-  bias_set = 1;
+  /*whoami = LSM6_Read(0x0F,1);
+  whoami2 = LSM6_Read(0x0F,2);
+  whoami3 = LSM6_Read(0x0F,3);*/
+  resetBias();
   
   last_time = HAL_GetTick();
   /* USER CODE END 2 */
@@ -460,13 +406,13 @@ int main(void)
   {
     //デバッグ用
     //printf(">");
-    
+
     //IMU
     //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
     //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
     //printf("accel_x:%d,accel_y:%d,accel_z:%d\r\n",(int)accel_x,(int)accel_y,(int)accel_z);
     //printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]);
-    //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
+    printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
     
     //計測輪
     //printf("1:%f,2:%f,3:%f\r\n",value1,value2, value3);
@@ -1104,34 +1050,21 @@ void getEulerAngles(){
 
 void resetBias(){
   // 起動時に1000回計測して平均をとる
+  bias_set = 0;
   gyro_x_bias = 0.0f;
   gyro_y_bias = 0.0f;
   gyro_z_bias = 0.0f;
-  bias_set = 0;
   for(int i=0; i<1000; i++) {
     uint8_t buffer6[6];
-    LSM6_ReadMulti(0x22, buffer6, 6, 1); // IMU1:一括読み出し
-    gyro_x1 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
-    gyro_y1 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
-    gyro_z1 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
-
-    LSM6_ReadMulti(0x22, buffer6, 6, 2); // IMU2:一括読み出し
-    gyro_x2 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
-    gyro_y2 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
-    gyro_z2 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
-
-    LSM6_ReadMulti(0x22, buffer6, 6, 3); // IMU3:一括読み出し
-    gyro_x3 = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
-    gyro_y3 = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
-    gyro_z3 = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
-
-    gyro_x_bias += (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30);
-    gyro_y_bias += (float)( gyro_x2 - gyro_y1*cos_30 - gyro_x1*sin_30 - gyro_x3*sin_30 + gyro_y3*cos_30);
-    gyro_z_bias += (float)( gyro_z1 + gyro_z2 + gyro_z3 );
-
-    /*gyro_x_bias += (float)(-gyro_y2);
-    gyro_y_bias += (float)( gyro_x2);
-    gyro_z_bias += (float)( gyro_z2);*/
+    for (int j=0; j<3; j++) {
+      LSM6_ReadMulti(0x22, buffer6, 6, j+1); // IMU:一括読み出し
+      imu[j].gx = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
+      imu[j].gy = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
+      imu[j].gz = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
+    }
+    gyro_x_bias += (float)(-imu[1].gy + imu[0].gy*sin_30 - imu[0].gx*cos_30 + imu[2].gx*cos_30 + imu[2].gy*sin_30);
+    gyro_y_bias += (float)( imu[1].gx - imu[0].gy*cos_30 - imu[0].gx*sin_30 - imu[2].gx*sin_30 + imu[2].gy*cos_30);
+    gyro_z_bias += (float)( imu[0].gz + imu[1].gz + imu[2].gz );
 
     HAL_Delay(1);
   }
@@ -1139,8 +1072,6 @@ void resetBias(){
   gyro_y_bias = gyro_y_bias *G_sensitivity * 0.001f / 3.0f;
   gyro_z_bias = gyro_z_bias *G_sensitivity * 0.001f / 3.0f;
   bias_set = 1;
-  
-  last_time = HAL_GetTick();
 }
 
 void u8_to_float(uint8_t *req, float *des, uint32_t uint8_len)
