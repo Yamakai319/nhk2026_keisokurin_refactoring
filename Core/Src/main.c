@@ -68,6 +68,7 @@ UART_HandleTypeDef huart2;
 /* USER CODE BEGIN PV */
 FDCAN_TxHeaderTypeDef TxHeader;
 uint8_t whoami, whoami2, whoami3;
+//IMU制御の変数
 float gyro_x, gyro_y, gyro_z;
 float accel_x, accel_y, accel_z;
 float gyro_x1, gyro_y1, gyro_z1;
@@ -87,8 +88,7 @@ float beta = 0.1f; //Madgwickフィルタのゲイン
 float roll, pitch, yaw;
 float dt;
 uint32_t last_time = 0;
-uint8_t TxData[12] = {};
-
+//計測輪制御の変数
 volatile double value1 = 0;
 volatile double value2 = 0;
 volatile double value3 = 0;
@@ -112,7 +112,8 @@ double sin_3 = 2;
 volatile double filtered_x;
 volatile double filtered_y;
 volatile double filtered_theta;
-
+uint8_t TxData[12] = {};
+//共通の変数
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -254,9 +255,9 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 	if (&htim6 == htim) { // 1000Hz
     if (bias_set == 1){ //IMUがONのとき
-      whoami = LSM6_Read(0x0F,1);
+      /*whoami = LSM6_Read(0x0F,1);
       whoami2 = LSM6_Read(0x0F,2);
-      whoami3 = LSM6_Read(0x0F,3);
+      whoami3 = LSM6_Read(0x0F,3);*/
 
       uint8_t buffer[12];
       LSM6_ReadMulti(0x22, buffer, 12, 1); // IMU1:一括読み出し
@@ -306,7 +307,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
       last_time = now;
       if (dt <= 0) dt = 0.01f; // 0除算防止
       MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
-      //getEulerAngles(); //デバッグ用
+      getEulerAngles(); //デバッグ用
       //compensateGravity(accel_x, accel_y, accel_z);//重力補正
 
       float txdata_q[4] = {q[0], q[1], q[2], q[3]};
@@ -332,8 +333,8 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
       //y += dxl*sin(w + dwl/2) + dyl*cos(w + dwl/2);
 
       // 移動平均を計算（計算負荷は非常に低い）
-      filtered_x = update_ma_isr(&avg_x, dxl)/1000.0; //mに変換 
-      filtered_y = update_ma_isr(&avg_y, dyl)/1000.0; //mに変換
+      filtered_x = update_ma_isr(&avg_x, dxl) * 0.001f; //mに変換 
+      filtered_y = update_ma_isr(&avg_y, dyl) * 0.001f; //mに変換
       filtered_theta = update_ma_isr(&avg_theta, dwl);
 
       x += (filtered_x * cos(w) - filtered_y * sin(w)) * dt;
@@ -457,48 +458,22 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    /*who am i 読み取り*/
-    //printf("test");
-
-    /*value1 = read_encoder1_value();
-    value2 = read_encoder2_value();
-    value3 = read_encoder3_value();
+    //デバッグ用
+    //printf(">");
     
-    deg1 += ((value1/PPR)*2*M_PI);
-    deg2 += ((value2/PPR)*2*M_PI);
-    deg3 += ((value3/PPR)*2*M_PI);*/
-
+    //IMU
+    //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
     //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
     //printf("accel_x:%d,accel_y:%d,accel_z:%d\r\n",(int)accel_x,(int)accel_y,(int)accel_z);
-    //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
     //printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]);
     //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
-    /*printf(">");
-    deg1 = ((value1/PPR)*2*M_PI);
-    deg2 = ((value2/PPR)*2*M_PI);
-    deg3 = ((value3/PPR)*2*M_PI);
-
-    /*dxl = ((-L_3*sin_3-L_2*sin_2)*deg1 + L_1*sin_1*(deg2 + deg3)) * R / (L_2*sin_2+L_3*sin_3) ;
-    dyl = (-L_3*sin_3*deg2 + L_2*sin_2*deg3) * R / (L_2*sin_2+L_3*sin_3);
-    dwl = (deg2 + deg3) * R / (L_2*sin_2+L_3*sin_3);
-
-    x += dxl*cos(w + dΘl/2) - dyl*sin(Θ + dΘl/2);
-    y += dxl*sin(Θ + dΘl/2) + dyl*cos(Θ + dΘl/2);
-    Θ += dΘl;
-
-    printf(">");
-    printf("value1:%d,",(int16_t)value1);
-    printf("degree1:%d[mdeg],",(int16_t)deg1);
-    printf("value2:%d,",(int16_t)value2);
-    printf("degree2:%d[mdeg],",(int16_t)deg2);
-    printf("value3:%d,",(int16_t)value3);
-    printf("degree3:%d[mdeg],",(int16_t)deg3);
-    printf("\r\n");*/
-
-    /*デバッグ用*/
+    
+    //計測輪
     //printf("1:%f,2:%f,3:%f\r\n",value1,value2, value3);
-    printf("x:%f,y:%f,w:%f\r\n",x,y,w);
     //printf("v1:%f,v2:%f,v3:%f,d1:%f,d2:%f,d3:%f\r\n",dxl,dyl,dwl,filtered_x,filtered_y,filtered_theta);
+    //printf("x:%f,y:%f,w:%f\r\n",x,y,w);
+    
+    //printf("\r\n");
     HAL_Delay(10);
     /* USER CODE END WHILE */
 
