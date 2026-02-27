@@ -39,9 +39,8 @@
 /* Private macro -------------------------------------------------------------*/
 /* USER CODE BEGIN PM */
 #define CAN_ID_MACRO_kaetekudasai 0x7FE // example CAN ID macro for testing
-#define R 30//mm  //radious of wheel
-#define CONV M_PI / 180.0f // 度/秒 を ラジアン/秒 に変換する時に掛ける
 #define R 30.0//mm  //radious of wheel
+#define CONV M_PI / 180.0f // 度/秒 を ラジアン/秒 に変換する時に掛ける
 #define PPR 1000.0 //pulses per revolution
 #define L_1 234.15 //[mm]
 #define L_2 178.44 //[mm]
@@ -253,106 +252,107 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 }
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
-	if (&htim6 == htim && bias_set == 1) { // 1000Hz
+	if (&htim6 == htim) { // 1000Hz
+    if (bias_set == 1){ //IMUがONのとき
+      whoami = LSM6_Read(0x0F,1);
+      whoami2 = LSM6_Read(0x0F,2);
+      whoami3 = LSM6_Read(0x0F,3);
+
+      uint8_t buffer[12];
+      LSM6_ReadMulti(0x22, buffer, 12, 1); // IMU1:一括読み出し
+      gyro_x1 = ((int16_t)(buffer[1] << 8 | buffer[0]));
+      gyro_y1 = ((int16_t)(buffer[3] << 8 | buffer[2]));
+      gyro_z1 = ((int16_t)(buffer[5] << 8 | buffer[4]));
+      accel_x1 = ((int16_t)(buffer[7] << 8 | buffer[6]));
+      accel_y1 = ((int16_t)(buffer[9] << 8 | buffer[8]));
+      accel_z1 = ((int16_t)(buffer[11] << 8 | buffer[10]));
+
+      LSM6_ReadMulti(0x22, buffer, 12, 2); // IMU2:一括読み出し
+      gyro_x2 = ((int16_t)(buffer[1] << 8 | buffer[0]));
+      gyro_y2 = ((int16_t)(buffer[3] << 8 | buffer[2]));
+      gyro_z2 = ((int16_t)(buffer[5] << 8 | buffer[4]));
+      accel_x2 = ((int16_t)(buffer[7] << 8 | buffer[6]));
+      accel_y2 = ((int16_t)(buffer[9] << 8 | buffer[8]));
+      accel_z2 = ((int16_t)(buffer[11] << 8 | buffer[10]));
+
+      LSM6_ReadMulti(0x22, buffer, 12, 3); // IMU3:一括読み出し
+      gyro_x3 = ((int16_t)(buffer[1] << 8 | buffer[0]));
+      gyro_y3 = ((int16_t)(buffer[3] << 8 | buffer[2]));
+      gyro_z3 = ((int16_t)(buffer[5] << 8 | buffer[4]));
+      accel_x3 = ((int16_t)(buffer[7] << 8 | buffer[6]));
+      accel_y3 = ((int16_t)(buffer[9] << 8 | buffer[8]));
+      accel_z3 = ((int16_t)(buffer[11] << 8 | buffer[10]));
+
+      gyro_x = (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30)*G_sensitivity/3.0f - gyro_x_bias;
+      gyro_y = (float)( gyro_x2 - gyro_y1*cos_30 - gyro_x1*sin_30 - gyro_x3*sin_30 + gyro_y3*cos_30)*G_sensitivity/3.0f - gyro_y_bias;
+      gyro_z = (float)( gyro_z1 + gyro_z2 + gyro_z3 )*G_sensitivity/3.0f - gyro_z_bias;
+      /*gyro_x = (float)(-gyro_y2) - gyro_x_bias;
+      gyro_y = (float)( gyro_x2) - gyro_y_bias;
+      gyro_z = (float)( gyro_z2) - gyro_z_bias;*/
+
+      accel_x = (float)(-accel_y2 + accel_y1*sin_30 - accel_x1*cos_30 + accel_x3*cos_30 + accel_y3*sin_30)*A_sensitivity/3.0f;
+      accel_y = (float)( accel_x2 - accel_y1*cos_30 - accel_x1*sin_30 - accel_x3*sin_30 + accel_y3*cos_30)*A_sensitivity/3.0f;
+      accel_z = (float)( accel_z1 + accel_z2 + accel_z3 )*A_sensitivity/3.0f;
+      /*accel_x = (float)(-accel_y2);//3.0f;
+      accel_y = (float)( accel_x2);//3.0f;
+      accel_z = (float)( accel_z2);//3.0f;*/
+
+      if (fabs(gyro_x) < 0.5) gyro_x = 0.0;
+      if (fabs(gyro_y) < 0.5) gyro_y = 0.0;
+      if (fabs(gyro_z) < 0.5) gyro_z = 0.0;
+
+      uint32_t now = HAL_GetTick();
+      dt = (float)(now - last_time) * 0.001f; // 秒単位に変換
+      last_time = now;
+      if (dt <= 0) dt = 0.01f; // 0除算防止
+      MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
+      //getEulerAngles(); //デバッグ用
+      //compensateGravity(accel_x, accel_y, accel_z);//重力補正
+
+      float txdata_q[4] = {q[0], q[1], q[2], q[3]};
+      uint8_t txdata_u8[12] = {0};
+
+      float_to_u8(txdata_q, txdata_u8, 3);
+    }
+
+	  if (sin_3 != 2) { // 計測輪
+      value1 = (float)read_encoder1_value();
+      value2 = -(float)read_encoder2_value();
+      value3 = (float)read_encoder3_value();
     
-    whoami = LSM6_Read(0x0F,1);
-    whoami2 = LSM6_Read(0x0F,2);
-    whoami3 = LSM6_Read(0x0F,3);
+      deg1 = ((value1/PPR)*2*M_PI) / dt;
+      deg2 = ((value2/PPR)*2*M_PI) / dt;
+      deg3 = ((value3/PPR)*2*M_PI) / dt;
 
-    uint8_t buffer[12];
-    LSM6_ReadMulti(0x22, buffer, 12, 1); // IMU1:一括読み出し
-    gyro_x1 = ((int16_t)(buffer[1] << 8 | buffer[0]));
-    gyro_y1 = ((int16_t)(buffer[3] << 8 | buffer[2]));
-    gyro_z1 = ((int16_t)(buffer[5] << 8 | buffer[4]));
-    accel_x1 = ((int16_t)(buffer[7] << 8 | buffer[6]));
-    accel_y1 = ((int16_t)(buffer[9] << 8 | buffer[8]));
-    accel_z1 = ((int16_t)(buffer[11] << 8 | buffer[10]));
+      dxl = ((-L_3*sin_3-L_2*sin_2)*deg1 + L_1*sin_1*(deg2 + deg3)) * R / (L_2*sin_2+L_3*sin_3) ;
+      dyl = (-L_3*sin_3*deg2 + L_2*sin_2*deg3) * R / (L_2*sin_2+L_3*sin_3);
+      dwl = -(deg2 + deg3) * R / (L_2*sin_2+L_3*sin_3);
 
-    LSM6_ReadMulti(0x22, buffer, 12, 2); // IMU2:一括読み出し
-    gyro_x2 = ((int16_t)(buffer[1] << 8 | buffer[0]));
-    gyro_y2 = ((int16_t)(buffer[3] << 8 | buffer[2]));
-    gyro_z2 = ((int16_t)(buffer[5] << 8 | buffer[4]));
-    accel_x2 = ((int16_t)(buffer[7] << 8 | buffer[6]));
-    accel_y2 = ((int16_t)(buffer[9] << 8 | buffer[8]));
-    accel_z2 = ((int16_t)(buffer[11] << 8 | buffer[10]));
+      //x += dxl*cos(w + dwl/2) - dyl*sin(w + dwl/2);
+      //y += dxl*sin(w + dwl/2) + dyl*cos(w + dwl/2);
 
-    LSM6_ReadMulti(0x22, buffer, 12, 3); // IMU3:一括読み出し
-    gyro_x3 = ((int16_t)(buffer[1] << 8 | buffer[0]));
-    gyro_y3 = ((int16_t)(buffer[3] << 8 | buffer[2]));
-    gyro_z3 = ((int16_t)(buffer[5] << 8 | buffer[4]));
-    accel_x3 = ((int16_t)(buffer[7] << 8 | buffer[6]));
-    accel_y3 = ((int16_t)(buffer[9] << 8 | buffer[8]));
-    accel_z3 = ((int16_t)(buffer[11] << 8 | buffer[10]));
+      // 移動平均を計算（計算負荷は非常に低い）
+      filtered_x = update_ma_isr(&avg_x, dxl)/1000.0; //mに変換 
+      filtered_y = update_ma_isr(&avg_y, dyl)/1000.0; //mに変換
+      filtered_theta = update_ma_isr(&avg_theta, dwl);
 
-    gyro_x = (float)(-gyro_y2 + gyro_y1*sin_30 - gyro_x1*cos_30 + gyro_x3*cos_30 + gyro_y3*sin_30)*G_sensitivity/3.0f - gyro_x_bias;
-    gyro_y = (float)( gyro_x2 - gyro_y1*cos_30 - gyro_x1*sin_30 - gyro_x3*sin_30 + gyro_y3*cos_30)*G_sensitivity/3.0f - gyro_y_bias;
-    gyro_z = (float)( gyro_z1 + gyro_z2 + gyro_z3 )*G_sensitivity/3.0f - gyro_z_bias;
-    /*gyro_x = (float)(-gyro_y2) - gyro_x_bias;
-    gyro_y = (float)( gyro_x2) - gyro_y_bias;
-    gyro_z = (float)( gyro_z2) - gyro_z_bias;*/
+      x += (filtered_x * cos(w) - filtered_y * sin(w)) * dt;
+      y += (filtered_x * sin(w) + filtered_y * cos(w)) * dt;
+      w += filtered_theta * dt;
 
-    accel_x = (float)(-accel_y2 + accel_y1*sin_30 - accel_x1*cos_30 + accel_x3*cos_30 + accel_y3*sin_30)*A_sensitivity/3.0f;
-    accel_y = (float)( accel_x2 - accel_y1*cos_30 - accel_x1*sin_30 - accel_x3*sin_30 + accel_y3*cos_30)*A_sensitivity/3.0f;
-    accel_z = (float)( accel_z1 + accel_z2 + accel_z3 )*A_sensitivity/3.0f;
-    /*accel_x = (float)(-accel_y2);//3.0f;
-    accel_y = (float)( accel_x2);//3.0f;
-    accel_z = (float)( accel_z2);//3.0f;*/
+      float txdata_f[3] = {filtered_x, filtered_y, filtered_theta};
+      uint8_t txdata_u8[12] = {0};
+      float_to_u8(txdata_f, txdata_u8, 3);
+      CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
+    }
 
-    if (fabs(gyro_x) < 0.5) gyro_x = 0.0;
-    if (fabs(gyro_y) < 0.5) gyro_y = 0.0;
-    if (fabs(gyro_z) < 0.5) gyro_z = 0.0;
-
-    uint32_t now = HAL_GetTick();
-    dt = (float)(now - last_time) * 0.001f; // 秒単位に変換
-    last_time = now;
-    if (dt <= 0) dt = 0.01f; // 0除算防止
-    MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
-    //getEulerAngles(); //デバッグ用
-    //compensateGravity(accel_x, accel_y, accel_z);//重力補正
-
-    float txdata_q[4] = {q[0], q[1], q[2], q[3]};
-    uint8_t txdata_u8[12] = {0};
-
-    float_to_u8(txdata_q, txdata_u8, 3);
+    TxData[0] = (uint8_t) ( ((int16_t)filtered_x) >> 8);
+    TxData[1] = (uint8_t) ( ((int16_t)filtered_x) & 0xff);
+    TxData[2] = (uint8_t) ( ((int16_t)filtered_y) >> 8);
+    TxData[3] = (uint8_t) ( ((int16_t)filtered_y) & 0xff);
+    TxData[4] = (uint8_t) ( ((int16_t)filtered_theta) >> 8);
+    TxData[5] = (uint8_t) ( ((int16_t)filtered_theta) & 0xff);
   }
-
-	if (&htim6 == htim && sin_3 != 2) { // 1000Hz
-    value1 = (float)read_encoder1_value();
-    value2 = -(float)read_encoder2_value();
-    value3 = (float)read_encoder3_value();
-    
-    deg1 = ((value1/PPR)*2*M_PI) / dt;
-    deg2 = ((value2/PPR)*2*M_PI) / dt;
-    deg3 = ((value3/PPR)*2*M_PI) / dt;
-
-    dxl = ((-L_3*sin_3-L_2*sin_2)*deg1 + L_1*sin_1*(deg2 + deg3)) * R / (L_2*sin_2+L_3*sin_3) ;
-    dyl = (-L_3*sin_3*deg2 + L_2*sin_2*deg3) * R / (L_2*sin_2+L_3*sin_3);
-    dwl = -(deg2 + deg3) * R / (L_2*sin_2+L_3*sin_3);
-
-    //x += dxl*cos(w + dwl/2) - dyl*sin(w + dwl/2);
-    //y += dxl*sin(w + dwl/2) + dyl*cos(w + dwl/2);
-
-    // 移動平均を計算（計算負荷は非常に低い）
-    filtered_x = update_ma_isr(&avg_x, dxl)/1000.0; //mに変換 
-    filtered_y = update_ma_isr(&avg_y, dyl)/1000.0; //mに変換
-    filtered_theta = update_ma_isr(&avg_theta, dwl);
-
-    x += (filtered_x * cos(w) - filtered_y * sin(w)) * dt;
-    y += (filtered_x * sin(w) + filtered_y * cos(w)) * dt;
-    w += filtered_theta * dt;
-
-    float txdata_f[3] = {filtered_x, filtered_y, filtered_theta};
-    uint8_t txdata_u8[12] = {0};
-    float_to_u8(txdata_f, txdata_u8, 3);
-    CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
-  }
-
-  TxData[0] = (uint8_t) ( ((int16_t)filtered_x) >> 8);
-  TxData[1] = (uint8_t) ( ((int16_t)filtered_x) & 0xff);
-  TxData[2] = (uint8_t) ( ((int16_t)filtered_y) >> 8);
-  TxData[3] = (uint8_t) ( ((int16_t)filtered_y) & 0xff);
-  TxData[4] = (uint8_t) ( ((int16_t)filtered_theta) >> 8);
-  TxData[5] = (uint8_t) ( ((int16_t)filtered_theta) & 0xff);
 }
 
 /* USER CODE END 0 */
@@ -471,7 +471,7 @@ int main(void)
     //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
     //printf("accel_x:%d,accel_y:%d,accel_z:%d\r\n",(int)accel_x,(int)accel_y,(int)accel_z);
     //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
-    printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]);
+    //printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]);
     //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
     /*printf(">");
     deg1 = ((value1/PPR)*2*M_PI);
