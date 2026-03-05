@@ -35,6 +35,7 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 #define CMD_VEL_FEEDBACK 0x101
+#define CAN_ID_QUATERNION 0x102
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -289,6 +290,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
       uint8_t txdata_u8[12] = {0};
 
       float_to_u8(txdata_q, txdata_u8, 3);
+      CAN_SEND(CAN_ID_QUATERNION, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
     }
 
 	  if (sin_w3 != 2) { // 計測輪
