@@ -23,6 +23,7 @@
 /* USER CODE BEGIN Includes */
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdbool.h>
 #include <math.h>
 /* USER CODE END Includes */
 
@@ -83,15 +84,11 @@ double gyro_z_bias = 0.0f;
 const float G_sensitivity = 0.070f;
 const float A_sensitivity = 0.488f;
 float cos_30, sin_30;
-int bias_set;
+bool isSettingBias = 1;
 float beta = 0.1f; //Madgwickフィルタのゲイン
 float roll, pitch, yaw;
-float dt;
-uint32_t last_time = 0;
 //計測輪制御の変数
-volatile double value1 = 0;
-volatile double value2 = 0;
-volatile double value3 = 0;
+volatile double value[3];
 volatile double deg1 = 0.0f; //[rad]
 volatile double deg2 = 0.0f; //[rad]
 volatile double deg3 = 0.0f; //[rad]
@@ -102,18 +99,20 @@ volatile double dxl;
 volatile double dyl;
 volatile double dwl;
 
-double cos_1 = 2;
-double sin_1 = 2;
-double cos_2 = 2;
-double sin_2 = 2;
-double cos_3 = 2;
-double sin_3 = 2;
+double cos_w1 = 2;
+double sin_w1 = 2;
+double cos_w2 = 2;
+double sin_w2 = 2;
+double cos_w3 = 2;
+double sin_w3 = 2;
 
 volatile double filtered_x;
 volatile double filtered_y;
 volatile double filtered_theta;
 uint8_t TxData[12] = {};
 //共通の変数
+float dt;
+uint32_t last_time = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -254,7 +253,7 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 	if (&htim6 == htim) { // 1000Hz
-    if (bias_set == 1){ //IMUがONのとき
+    if (isSettingBias == 0){ //IMUがON、バイアス算出済みのとき
       uint8_t buffer[12];
       for (int i=0; i<3; i++){
         LSM6_ReadMulti(0x22, buffer, 12, i+1); // IMU:一括読み出し
@@ -283,8 +282,8 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
       last_time = now;
       if (dt <= 0) dt = 0.01f; // 0除算防止
       MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
-      getEulerAngles(); //デバッグ用
-      //compensateGravity(accel_x, accel_y, accel_z);//重力補正
+      getEulerAngles(); //デバッグ用: クォータニオンをオイラー角に変換
+      //compensateGravity(accel_x, accel_y, accel_z); //重力補正
 
       float txdata_q[4] = {q[0], q[1], q[2], q[3]};
       uint8_t txdata_u8[12] = {0};
@@ -292,18 +291,18 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
       float_to_u8(txdata_q, txdata_u8, 3);
     }
 
-	  if (sin_3 != 2) { // 計測輪
-      value1 = (float)read_encoder1_value();
-      value2 = -(float)read_encoder2_value();
-      value3 = (float)read_encoder3_value();
+	  if (sin_w3 != 2) { // 計測輪
+      value[0] = (float)read_encoder1_value();
+      value[1] = -(float)read_encoder2_value();
+      value[2] = (float)read_encoder3_value();
     
-      deg1 = ((value1/PPR)*2*M_PI) / dt;
-      deg2 = ((value2/PPR)*2*M_PI) / dt;
-      deg3 = ((value3/PPR)*2*M_PI) / dt;
+      deg1 = ((value[0]/PPR)*2*M_PI) / dt;
+      deg2 = ((value[1]/PPR)*2*M_PI) / dt;
+      deg3 = ((value[2]/PPR)*2*M_PI) / dt;
 
-      dxl = ((-L_3*sin_3-L_2*sin_2)*deg1 + L_1*sin_1*(deg2 + deg3)) * R / (L_2*sin_2+L_3*sin_3) ;
-      dyl = (-L_3*sin_3*deg2 + L_2*sin_2*deg3) * R / (L_2*sin_2+L_3*sin_3);
-      dwl = -(deg2 + deg3) * R / (L_2*sin_2+L_3*sin_3);
+      dxl = ((-L_3*sin_w3-L_2*sin_w2)*deg1 + L_1*sin_w1*(deg2 + deg3)) * R / (L_2*sin_w2+L_3*sin_w3) ;
+      dyl = (-L_3*sin_w3*deg2 + L_2*sin_w2*deg3) * R / (L_2*sin_w2+L_3*sin_w3);
+      dwl = -(deg2 + deg3) * R / (L_2*sin_w2+L_3*sin_w3);
 
       //x += dxl*cos(w + dwl/2) - dyl*sin(w + dwl/2);
       //y += dxl*sin(w + dwl/2) + dyl*cos(w + dwl/2);
@@ -352,15 +351,11 @@ int main(void)
 
   /* USER CODE BEGIN Init */
   //計測輪用
-  cos_1 = cos(PHI_1);
-  sin_1 = sin(PHI_1);
-  cos_2 = SIN_beta;
-  sin_2 = COS_beta;
-  cos_3 = -SIN_beta;
-  sin_3 = COS_beta;
+  cos_w1 = cos(PHI_1); sin_w1 = sin(PHI_1);
+  cos_w2 = SIN_beta;   sin_w2 = COS_beta;
+  cos_w3 = -SIN_beta;  sin_w3 = COS_beta;
   //IMU用
-  cos_30 = sqrt(3)/2;
-  sin_30 = 0.50f;
+  cos_30 = sqrt(3)/2; sin_30 = 0.50f;
   /* USER CODE END Init */
 
   /* Configure the system clock */
@@ -404,22 +399,21 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    //デバッグ用
-    //printf(">");
+    //printf(">"); //シリアルプロッタ表示
 
     //IMU
     //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
     //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
     //printf("accel_x:%d,accel_y:%d,accel_z:%d\r\n",(int)accel_x,(int)accel_y,(int)accel_z);
-    //printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]);
-    printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
+    printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]); //unity表示
+    //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
     
     //計測輪
-    //printf("1:%f,2:%f,3:%f\r\n",value1,value2, value3);
+    //printf("1:%f,2:%f,3:%f\r\n",value[0],value[1],value[2]);
     //printf("v1:%f,v2:%f,v3:%f,d1:%f,d2:%f,d3:%f\r\n",dxl,dyl,dwl,filtered_x,filtered_y,filtered_theta);
     //printf("x:%f,y:%f,w:%f\r\n",x,y,w);
     
-    //printf("\r\n");
+    //printf("\r\n"); //シリアルプロッタ表示
     HAL_Delay(10);
     /* USER CODE END WHILE */
 
@@ -956,20 +950,13 @@ uint8_t LSM6_Read(uint8_t reg, int port) { //1つのIMUから単独で読み出�
 void LSM6_ReadMulti(uint8_t reg, uint8_t* pData, uint16_t size, int port) { //1つのIMUからまとめて読み出す場合
     GPIO_TypeDef* PORT;
     uint16_t PIN;
-    //uint8_t tx = reg | 0x80;
+    uint8_t tx_buf[13] = {0};
+    uint8_t rx_buf[13] = {0};
+    tx_buf[0] = reg | 0x80;
 
     if(port == 1) { PORT = IMU1_CS_GPIO_Port; PIN = IMU1_CS_Pin; }
     else if(port == 2) { PORT = IMU2_CS_GPIO_Port; PIN = IMU2_CS_Pin; }
     else { PORT = IMU3_CS_GPIO_Port; PIN = IMU3_CS_Pin; }
-
-    /*HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_RESET);
-    HAL_SPI_Transmit(&hspi2, &tx, 1, HAL_MAX_DELAY);
-    HAL_SPI_Receive(&hspi2, pData, size, HAL_MAX_DELAY);
-    HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_SET);*/
-
-    uint8_t tx_buf[13] = {0};
-    uint8_t rx_buf[13] = {0};
-    tx_buf[0] = reg | 0x80;
 
     HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_RESET);
     // 送信と受信を同時に行う（サイズは アドレス1byte + データ分）
@@ -1050,7 +1037,7 @@ void getEulerAngles(){
 
 void resetBias(){
   // 起動時に1000回計測して平均をとる
-  bias_set = 0;
+  isSettingBias = 1;
   gyro_x_bias = 0.0f;
   gyro_y_bias = 0.0f;
   gyro_z_bias = 0.0f;
@@ -1071,7 +1058,7 @@ void resetBias(){
   gyro_x_bias = gyro_x_bias *G_sensitivity * 0.001f / 3.0f;
   gyro_y_bias = gyro_y_bias *G_sensitivity * 0.001f / 3.0f;
   gyro_z_bias = gyro_z_bias *G_sensitivity * 0.001f / 3.0f;
-  bias_set = 1;
+  isSettingBias = 0;
 }
 
 void u8_to_float(uint8_t *req, float *des, uint32_t uint8_len)
