@@ -155,43 +155,16 @@ typedef struct {
 /* USER CODE BEGIN 0 */
 float q[4] = {1.0f, 0.0f, 0.0f, 0.0f};
 static MovingAvgData avg_x, avg_y, avg_theta;
-int16_t read_encoder1_value(void)
-{
-  int32_t count_t = 0;
-  uint32_t enc_buff = TIM2->CNT;
-  TIM2->CNT = 0;
-  if (enc_buff > 0x8fffffff)
-  {
-    count_t = (int32_t)enc_buff*-1;
-  }
-  else
-  {
-    count_t = (int32_t)enc_buff;
-  }
-  return (int16_t)count_t;
-}
 
-int16_t read_encoder2_value(void)
+int16_t read_encoder_value(int port)
 {
+  TIM_TypeDef* TIM;
+  if (port == 1) { TIM = TIM2; }
+  else if (port == 2) { TIM = TIM8; }
+  else { TIM = TIM1; }
   int32_t count_t = 0;
-  uint32_t enc_buff = TIM8->CNT;
-  TIM8->CNT = 0;
-  if (enc_buff > 0x8fffffff)
-  {
-    count_t = (int32_t)enc_buff*-1;
-  }
-  else
-  {
-    count_t = (int32_t)enc_buff;
-  }
-  return (int16_t)count_t;
-}
-
-int16_t read_encoder3_value(void)
-{
-  int32_t count_t = 0;
-  uint32_t enc_buff = TIM1->CNT;
-  TIM1->CNT = 0;
+  uint32_t enc_buff = TIM->CNT;
+  TIM->CNT = 0;
   if (enc_buff > 0x8fffffff)
   {
     count_t = (int32_t)enc_buff*-1;
@@ -294,9 +267,9 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
     }
 
 	  if (sin_w3 != 2) { // 計測輪
-      value[0] = (float)read_encoder1_value();
-      value[1] = -(float)read_encoder2_value();
-      value[2] = (float)read_encoder3_value();
+      value[0] = (float)read_encoder_value(1);
+      value[1] = -(float)read_encoder_value(2);
+      value[2] = (float)read_encoder_value(3);
     
       deg1 = ((value[0]/PPR)*2*M_PI) / dt;
       deg2 = ((value[1]/PPR)*2*M_PI) / dt;
