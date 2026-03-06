@@ -359,26 +359,28 @@ int main(void)
         float_to_u8(txdata_f, txdata_u8, 3);
         CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
       }
+
+      print_counter++;
+      if (print_counter >= 100) { // 100回に1回（＝100ms周期、1秒間に10回）
+        print_counter = 0; // カウンタをリセット
+        //printf(">"); //シリアルプロッタ表示
+        //IMU
+        //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
+        //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
+        //printf("accel_x:%d,accel_y:%d,accel_z:%d\r\n",(int)accel_x,(int)accel_y,(int)accel_z);
+        //printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]); //unity表示
+        //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
+    
+        //計測輪
+        //printf("%d",isSettingWheel);
+        printf("1:%f,2:%f,3:%f\r\n",value[0],value[1],value[2]);
+        //printf("vx:%.4f,vy:%.4f,vz:%.4f,\r\n",dxl,dyl,dwl);
+        //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
+        //printf("x:%.4f,y:%.4f,w:%.4f,\r\n",x,y,w);
+    
+        //printf("\r\n"); //シリアルプロッタ表示
+      }
     }
-
-    //printf(">"); //シリアルプロッタ表示
-
-    //IMU
-    //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
-    //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
-    //printf("accel_x:%d,accel_y:%d,accel_z:%d\r\n",(int)accel_x,(int)accel_y,(int)accel_z);
-    //printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]); //unity表示
-    //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
-    
-    //計測輪
-    //printf("%d",isSettingWheel);
-    printf("1:%f,2:%f,3:%f\r\n",value[0],value[1],value[2]);
-    //printf("vx:%.4f,vy:%.4f,vz:%.4f,\r\n",dxl,dyl,dwl);
-    //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
-    //printf("x:%.4f,y:%.4f,w:%.4f,\r\n",x,y,w);
-    
-    //printf("\r\n"); //シリアルプロッタ表示
-    HAL_Delay(10);
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
