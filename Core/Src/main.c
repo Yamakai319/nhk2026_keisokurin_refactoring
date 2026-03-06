@@ -86,6 +86,7 @@ const float G_sensitivity = 0.070f;
 const float A_sensitivity = 0.488f;
 float cos_30, sin_30;
 bool isSettingBias = 1;
+bool isSettingWheel = 1;
 float beta = 0.1f; //Madgwickフィルタのゲイン
 float roll, pitch, yaw;
 //計測輪制御の変数
@@ -142,6 +143,7 @@ float invSqrt(float x);
 void MadgwickAHRSupdateIMU(float gx, float gy, float gz, float ax, float ay, float az, float dt);
 void getEulerAngles();
 void resetBias();
+void resetWheel();
 typedef struct {
     float buffer[AVG_WINDOW_SIZE]; // 静的に確保
     int index;
@@ -262,7 +264,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
       CAN_SEND(CAN_ID_QUATERNION, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
     }
 
-	  if (sin_w3 != 2) { // 計測輪
+	  if (isSettingWheel == 0) { // 計測輪有効のとき
       value[0] = (float)read_encoder_value(1);
       value[1] = -(float)read_encoder_value(2);
       value[2] = (float)read_encoder_value(3);
@@ -352,12 +354,7 @@ int main(void)
   whoami2 = LSM6_Read(0x0F,2);
   whoami3 = LSM6_Read(0x0F,3);*/
   resetBias();
-  init_averages(&avg_x);
-  init_averages(&avg_y);
-  init_averages(&avg_theta);
-  x = 0.0f;
-  y = 0.0f;
-  w = 0.0f;
+  resetWheel();
   last_time = HAL_GetTick();
   /* USER CODE END 2 */
 
@@ -1026,7 +1023,14 @@ void resetBias(){
   gyro_z_bias = gyro_z_bias *G_sensitivity * 0.001f / 3.0f;
   isSettingBias = 0;
 }
-
+void resetWheel(){
+  init_averages(&avg_x);
+  init_averages(&avg_y);
+  init_averages(&avg_theta);
+  x = 0.0f;
+  y = 0.0f;
+  w = 0.0f;
+}
 void u8_to_float(uint8_t *req, float *des, uint32_t uint8_len)
 {
   union IntAndFloat {
