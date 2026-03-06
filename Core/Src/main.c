@@ -90,7 +90,8 @@ bool isSettingBias = 1;
 bool isSettingWheel = 1;
 float beta = 0.1f; //Madgwickフィルタのゲイン
 float roll, pitch, yaw;
-
+GPIO_TypeDef* const IMU_CS_PORTS[3] = {IMU1_CS_GPIO_Port, IMU2_CS_GPIO_Port, IMU3_CS_GPIO_Port};
+const uint16_t IMU_CS_PINS[3]       = {IMU1_CS_Pin, IMU2_CS_Pin, IMU3_CS_Pin};
 //計測輪制御の変数
 volatile double value[3];
 volatile double deg1 = 0.0f; //[rad]
@@ -363,12 +364,12 @@ int main(void)
     //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
     //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
     //printf("accel_x:%d,accel_y:%d,accel_z:%d\r\n",(int)accel_x,(int)accel_y,(int)accel_z);
-    //printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]); //unity表示
+    printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]); //unity表示
     //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
     
     //計測輪
     //printf("%d",isSettingWheel);
-    printf("1:%f,2:%f,3:%f\r\n",value[0],value[1],value[2]);
+    //printf("1:%f,2:%f,3:%f\r\n",value[0],value[1],value[2]);
     //printf("vx:%.4f,vy:%.4f,vz:%.4f,\r\n",dxl,dyl,dwl);
     //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
     //printf("x:%.4f,y:%.4f,w:%.4f,\r\n",x,y,w);
@@ -874,15 +875,9 @@ HAL_StatusTypeDef CAN_SEND(uint32_t CANID, uint32_t DataLength, uint8_t *txdata,
 
 void LSM6_Write(uint8_t reg, uint8_t data, int port)
 {
-    GPIO_TypeDef* PORT;
-    uint16_t PIN;
-    uint8_t tx[2];
-    tx[0] = reg & 0x7F;   // Write（MSB=0）
-    tx[1] = data;
-
-    if(port == 1) { PORT = IMU1_CS_GPIO_Port; PIN = IMU1_CS_Pin; }
-    else if(port == 2) { PORT = IMU2_CS_GPIO_Port; PIN = IMU2_CS_Pin; }
-    else { PORT = IMU3_CS_GPIO_Port; PIN = IMU3_CS_Pin; }
+    GPIO_TypeDef* PORT = IMU_CS_PORTS[port - 1];
+    uint16_t PIN = IMU_CS_PINS[port - 1];
+    uint8_t tx[2] = {reg & 0x7F, data};
 
     HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_RESET);
     HAL_SPI_Transmit(&hspi2, tx, 2, HAL_MAX_DELAY);
@@ -890,14 +885,10 @@ void LSM6_Write(uint8_t reg, uint8_t data, int port)
 }
 
 uint8_t LSM6_Read(uint8_t reg, int port) { //1つのIMUから単独で読み出す場合
-    GPIO_TypeDef* PORT;
-    uint16_t PIN;
+    GPIO_TypeDef* PORT = IMU_CS_PORTS[port - 1];
+    uint16_t PIN = IMU_CS_PINS[port - 1];
     uint8_t tx = reg | 0x80;  // Read（MSB=1）
     uint8_t rx = 0;
-
-    if(port == 1) { PORT = IMU1_CS_GPIO_Port; PIN = IMU1_CS_Pin; }
-    else if(port == 2) { PORT = IMU2_CS_GPIO_Port; PIN = IMU2_CS_Pin; }
-    else { PORT = IMU3_CS_GPIO_Port; PIN = IMU3_CS_Pin; }
 
     HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_RESET); // CS LOW
     HAL_SPI_Transmit(&hspi2, &tx, 1, HAL_MAX_DELAY); // アドレス送信
@@ -908,15 +899,11 @@ uint8_t LSM6_Read(uint8_t reg, int port) { //1つのIMUから単独で読み出�
 }
 
 void LSM6_ReadMulti(uint8_t reg, uint8_t* pData, uint16_t size, int port) { //1つのIMUからまとめて読み出す場合
-    GPIO_TypeDef* PORT;
-    uint16_t PIN;
+    GPIO_TypeDef* PORT = IMU_CS_PORTS[port - 1];
+    uint16_t PIN = IMU_CS_PINS[port - 1];
     uint8_t tx_buf[13] = {0};
     uint8_t rx_buf[13] = {0};
     tx_buf[0] = reg | 0x80;
-
-    if(port == 1) { PORT = IMU1_CS_GPIO_Port; PIN = IMU1_CS_Pin; }
-    else if(port == 2) { PORT = IMU2_CS_GPIO_Port; PIN = IMU2_CS_Pin; }
-    else { PORT = IMU3_CS_GPIO_Port; PIN = IMU3_CS_Pin; }
 
     HAL_GPIO_WritePin(PORT, PIN, GPIO_PIN_RESET);
     // 送信と受信を同時に行う（サイズは アドレス1byte + データ分）
