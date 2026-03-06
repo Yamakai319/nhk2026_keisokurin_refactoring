@@ -109,8 +109,10 @@ volatile double filtered_x;
 volatile double filtered_y;
 volatile double filtered_theta;
 //共通の変数
-float dt;
+float dt = 0.001f;
 uint32_t last_time = 0;
+uint32_t print_counter = 0;
+volatile uint8_t flag_1ms_update = 0;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -216,77 +218,9 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 	}
 }
 
-void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
+void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){ //タイマー割り込み
 	if (&htim6 == htim) { // 1000Hz
-    if (isSettingBias == 0){ //IMUがON、バイアス算出済みのとき
-      uint8_t buffer[12];
-      for (int i=0; i<3; i++){
-        LSM6_ReadMulti(0x22, buffer, 12, i+1); // IMU:一括読み出し
-        imu[i].gx = ((int16_t)(buffer[1] << 8 | buffer[0]));
-        imu[i].gy = ((int16_t)(buffer[3] << 8 | buffer[2]));
-        imu[i].gz = ((int16_t)(buffer[5] << 8 | buffer[4]));
-        imu[i].ax = ((int16_t)(buffer[7] << 8 | buffer[6]));
-        imu[i].ay = ((int16_t)(buffer[9] << 8 | buffer[8]));
-        imu[i].az = ((int16_t)(buffer[11] << 8 | buffer[10]));
-      }
-
-      gyro_x = (float)(-imu[1].gy + imu[0].gy*sin_30 - imu[0].gx*cos_30 + imu[2].gx*cos_30 + imu[2].gy*sin_30)*G_sensitivity/3.0f - gyro_x_bias;
-      gyro_y = (float)( imu[1].gx - imu[0].gy*cos_30 - imu[0].gx*sin_30 - imu[2].gx*sin_30 + imu[2].gy*cos_30)*G_sensitivity/3.0f - gyro_y_bias;
-      gyro_z = (float)( imu[0].gz + imu[1].gz + imu[2].gz )*G_sensitivity/3.0f - gyro_z_bias;
-
-      accel_x = (float)(-imu[1].ay + imu[0].ay*sin_30 - imu[0].ax*cos_30 + imu[2].ax*cos_30 + imu[2].ay*sin_30)*A_sensitivity/3.0f;
-      accel_y = (float)( imu[1].ax - imu[0].ay*cos_30 - imu[0].ax*sin_30 - imu[2].ax*sin_30 + imu[2].ay*cos_30)*A_sensitivity/3.0f;
-      accel_z = (float)( imu[0].az + imu[1].az + imu[2].az )*A_sensitivity/3.0f;
-
-      if (fabs(gyro_x) < 0.5) gyro_x = 0.0;
-      if (fabs(gyro_y) < 0.5) gyro_y = 0.0;
-      if (fabs(gyro_z) < 0.5) gyro_z = 0.0;
-
-      uint32_t now = HAL_GetTick();
-      dt = (float)(now - last_time) * 0.001f; // 秒単位に変換
-      last_time = now;
-      if (dt <= 0) dt = 0.01f; // 0除算防止
-      MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
-      getEulerAngles(); //デバッグ用: クォータニオンをオイラー角に変換
-      //compensateGravity(accel_x, accel_y, accel_z); //重力補正
-
-      float txdata_q[4] = {q[0], q[1], q[2], q[3]};
-      uint8_t txdata_u8[12] = {0};
-
-      float_to_u8(txdata_q, txdata_u8, 3);
-      CAN_SEND(CAN_ID_QUATERNION, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
-    }
-
-	  if (isSettingWheel == 0) { // 計測輪有効のとき
-      value[0] = (float)read_encoder_value(1);
-      value[1] = -(float)read_encoder_value(2);
-      value[2] = (float)read_encoder_value(3);
-    
-      deg1 = ((value[0]/PPR)*2*M_PI) / dt;
-      deg2 = ((value[1]/PPR)*2*M_PI) / dt;
-      deg3 = ((value[2]/PPR)*2*M_PI) / dt;
-
-      dxl = ((-L_3*sin_w3-L_2*sin_w2)*deg1 + L_1*sin_w1*(deg2 + deg3)) * R / (L_2*sin_w2+L_3*sin_w3) ;
-      dyl = (-L_3*sin_w3*deg2 + L_2*sin_w2*deg3) * R / (L_2*sin_w2+L_3*sin_w3);
-      dwl = -(deg2 + deg3) * R / (L_2*sin_w2+L_3*sin_w3);
-
-      //x += dxl*cos(w + dwl/2) - dyl*sin(w + dwl/2);
-      //y += dxl*sin(w + dwl/2) + dyl*cos(w + dwl/2);
-
-      // 移動平均を計算（計算負荷は非常に低い）
-      filtered_x = update_ma_isr(&avg_x, dxl) * 0.001f; //mに変換 
-      filtered_y = update_ma_isr(&avg_y, dyl) * 0.001f; //mに変換
-      filtered_theta = update_ma_isr(&avg_theta, dwl);
-
-      x += (filtered_x * cos(w) - filtered_y * sin(w)) * dt;
-      y += (filtered_x * sin(w) + filtered_y * cos(w)) * dt;
-      w += filtered_theta * dt;
-
-      float txdata_f[3] = {filtered_x, filtered_y, filtered_theta};
-      uint8_t txdata_u8[12] = {0};
-      float_to_u8(txdata_f, txdata_u8, 3);
-      CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
-    }
+    flag_1ms_update = 1;
   }
 }
 
@@ -354,6 +288,79 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+    if (flag_1ms_update == 1){
+      flag_1ms_update = 0;
+      if (isSettingBias == 0){ //IMUがON、バイアス算出済みのとき
+        uint8_t buffer[12];
+        for (int i=0; i<3; i++){
+          LSM6_ReadMulti(0x22, buffer, 12, i+1); // IMU:一括読み出し
+          imu[i].gx = ((int16_t)(buffer[1] << 8 | buffer[0]));
+          imu[i].gy = ((int16_t)(buffer[3] << 8 | buffer[2]));
+          imu[i].gz = ((int16_t)(buffer[5] << 8 | buffer[4]));
+          imu[i].ax = ((int16_t)(buffer[7] << 8 | buffer[6]));
+          imu[i].ay = ((int16_t)(buffer[9] << 8 | buffer[8]));
+          imu[i].az = ((int16_t)(buffer[11] << 8 | buffer[10]));
+        }
+
+        gyro_x = (float)(-imu[1].gy + imu[0].gy*sin_30 - imu[0].gx*cos_30 + imu[2].gx*cos_30 + imu[2].gy*sin_30)*G_sensitivity/3.0f - gyro_x_bias;
+        gyro_y = (float)( imu[1].gx - imu[0].gy*cos_30 - imu[0].gx*sin_30 - imu[2].gx*sin_30 + imu[2].gy*cos_30)*G_sensitivity/3.0f - gyro_y_bias;
+        gyro_z = (float)( imu[0].gz + imu[1].gz + imu[2].gz )*G_sensitivity/3.0f - gyro_z_bias;
+
+        accel_x = (float)(-imu[1].ay + imu[0].ay*sin_30 - imu[0].ax*cos_30 + imu[2].ax*cos_30 + imu[2].ay*sin_30)*A_sensitivity/3.0f;
+        accel_y = (float)( imu[1].ax - imu[0].ay*cos_30 - imu[0].ax*sin_30 - imu[2].ax*sin_30 + imu[2].ay*cos_30)*A_sensitivity/3.0f;
+        accel_z = (float)( imu[0].az + imu[1].az + imu[2].az )*A_sensitivity/3.0f;
+
+        if (fabs(gyro_x) < 0.5) gyro_x = 0.0;
+        if (fabs(gyro_y) < 0.5) gyro_y = 0.0;
+        if (fabs(gyro_z) < 0.5) gyro_z = 0.0;
+
+        /*uint32_t now = HAL_GetTick();
+        dt = (float)(now - last_time) * 0.001f; // 秒単位に変換
+        last_time = now;
+        if (dt <= 0) dt = 0.01f; // 0除算防止*/
+        MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
+        getEulerAngles(); //デバッグ用: クォータニオンをオイラー角に変換
+        //compensateGravity(accel_x, accel_y, accel_z); //重力補正
+
+        float txdata_q[4] = {q[0], q[1], q[2], q[3]};
+        uint8_t txdata_u8[12] = {0};
+
+        float_to_u8(txdata_q, txdata_u8, 3);
+        CAN_SEND(CAN_ID_QUATERNION, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
+      }
+
+	    if (isSettingWheel == 0) { // 計測輪有効のとき
+        value[0] = (float)read_encoder_value(1);
+        value[1] = -(float)read_encoder_value(2);
+        value[2] = (float)read_encoder_value(3);
+    
+        deg1 = ((value[0]/PPR)*2*M_PI) / dt;
+        deg2 = ((value[1]/PPR)*2*M_PI) / dt;
+        deg3 = ((value[2]/PPR)*2*M_PI) / dt;
+
+        dxl = ((-L_3*sin_w3-L_2*sin_w2)*deg1 + L_1*sin_w1*(deg2 + deg3)) * R / (L_2*sin_w2+L_3*sin_w3) ;
+        dyl = (-L_3*sin_w3*deg2 + L_2*sin_w2*deg3) * R / (L_2*sin_w2+L_3*sin_w3);
+        dwl = -(deg2 + deg3) * R / (L_2*sin_w2+L_3*sin_w3);
+
+        //x += dxl*cos(w + dwl/2) - dyl*sin(w + dwl/2);
+        //y += dxl*sin(w + dwl/2) + dyl*cos(w + dwl/2);
+
+        // 移動平均を計算（計算負荷は非常に低い）
+        filtered_x = update_ma_isr(&avg_x, dxl) * 0.001f; //mに変換 
+        filtered_y = update_ma_isr(&avg_y, dyl) * 0.001f; //mに変換
+        filtered_theta = update_ma_isr(&avg_theta, dwl);
+
+        x += (filtered_x * cos(w) - filtered_y * sin(w)) * dt;
+        y += (filtered_x * sin(w) + filtered_y * cos(w)) * dt;
+        w += filtered_theta * dt;
+
+        float txdata_f[3] = {filtered_x, filtered_y, filtered_theta};
+        uint8_t txdata_u8[12] = {0};
+        float_to_u8(txdata_f, txdata_u8, 3);
+        CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
+      }
+    }
+
     //printf(">"); //シリアルプロッタ表示
 
     //IMU
