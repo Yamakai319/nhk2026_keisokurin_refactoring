@@ -160,15 +160,11 @@ int16_t read_encoder_value(int port)
   if (port == 1) { TIM = TIM2; }
   else if (port == 2) { TIM = TIM8; }
   else { TIM = TIM1; }
-  int32_t count_t = 0;
-  uint32_t enc_buff = TIM->CNT;
+  
+  int16_t count_t = (int16_t)TIM->CNT;
   TIM->CNT = 0;
-  if (enc_buff > 0x8fffffff){
-    count_t = (int32_t)enc_buff*-1;
-  }else{
-    count_t = (int32_t)enc_buff;
-  }
-  return (int16_t)count_t;
+
+  return count_t;
 }
 
 int _write(int file,char *ptr,int len)
@@ -364,12 +360,12 @@ int main(void)
     //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
     //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
     //printf("accel_x:%d,accel_y:%d,accel_z:%d\r\n",(int)accel_x,(int)accel_y,(int)accel_z);
-    printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]); //unity表示
+    //printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]); //unity表示
     //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
     
     //計測輪
     //printf("%d",isSettingWheel);
-    //printf("1:%f,2:%f,3:%f\r\n",value[0],value[1],value[2]);
+    printf("1:%f,2:%f,3:%f\r\n",value[0],value[1],value[2]);
     //printf("vx:%.4f,vy:%.4f,vz:%.4f,\r\n",dxl,dyl,dwl);
     //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
     //printf("x:%.4f,y:%.4f,w:%.4f,\r\n",x,y,w);
