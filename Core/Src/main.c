@@ -69,19 +69,20 @@ UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
 FDCAN_TxHeaderTypeDef TxHeader;
-uint8_t whoami, whoami2, whoami3;
+
 //IMU制御の変数
 typedef struct {
     int16_t gx, gy, gz; //gyro (x,y,z)
     int16_t ax, ay, az; //accel(x,y,z)
 } IMUData;
 
-IMUData imu[3];
+uint8_t whoami, whoami2, whoami3;
+volatile IMUData imu[3];
 volatile float gyro_x, gyro_y, gyro_z;
 volatile float accel_x, accel_y, accel_z;
-double gyro_x_bias = 0.0f;
-double gyro_y_bias = 0.0f;
-double gyro_z_bias = 0.0f;
+float gyro_x_bias = 0.0f;
+float gyro_y_bias = 0.0f;
+float gyro_z_bias = 0.0f;
 const float G_sensitivity = 0.070f;
 const float A_sensitivity = 0.488f;
 float cos_30, sin_30;
@@ -89,6 +90,7 @@ bool isSettingBias = 1;
 bool isSettingWheel = 1;
 float beta = 0.1f; //Madgwickフィルタのゲイン
 float roll, pitch, yaw;
+
 //計測輪制御の変数
 volatile double value[3];
 volatile double deg1 = 0.0f; //[rad]
@@ -100,13 +102,7 @@ volatile double w = 0.0f; //[rad]
 volatile double dxl;
 volatile double dyl;
 volatile double dwl;
-
-double cos_w1 = 2;
-double sin_w1 = 2;
-double cos_w2 = 2;
-double sin_w2 = 2;
-double cos_w3 = 2;
-double sin_w3 = 2;
+float cos_w1, cos_w2, cos_w3, sin_w1, sin_w2, sin_w3;
 
 volatile double filtered_x;
 volatile double filtered_y;
@@ -317,9 +313,8 @@ int main(void)
 
   /* USER CODE BEGIN Init */
   //計測輪用
-  cos_w1 = cos(PHI_1); sin_w1 = sin(PHI_1);
-  cos_w2 = SIN_beta;   sin_w2 = COS_beta;
-  cos_w3 = -SIN_beta;  sin_w3 = COS_beta;
+  cos_w1 = cos(PHI_1); cos_w2 = SIN_beta; cos_w3 = -SIN_beta;
+  sin_w1 = sin(PHI_1); sin_w2 = COS_beta; sin_w3 = COS_beta;
   //IMU用
   cos_30 = sqrt(3)/2; sin_30 = 0.50f;
   /* USER CODE END Init */
@@ -372,9 +367,11 @@ int main(void)
     //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
     
     //計測輪
-    //printf("1:%f,2:%f,3:%f\r\n",value[0],value[1],value[2]);
-    //printf("v1:%f,v2:%f,v3:%f,d1:%f,d2:%f,d3:%f\r\n",dxl,dyl,dwl,filtered_x,filtered_y,filtered_theta);
-    printf("x:%f,y:%f,w:%f\r\n",x,y,w);
+    //printf("%d",isSettingWheel);
+    printf("1:%f,2:%f,3:%f\r\n",value[0],value[1],value[2]);
+    //printf("vx:%.4f,vy:%.4f,vz:%.4f,\r\n",dxl,dyl,dwl);
+    //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
+    //printf("x:%.4f,y:%.4f,w:%.4f,\r\n",x,y,w);
     
     //printf("\r\n"); //シリアルプロッタ表示
     HAL_Delay(10);
@@ -1024,12 +1021,14 @@ void resetBias(){
   isSettingBias = 0;
 }
 void resetWheel(){
+  isSettingWheel = 1;
   init_averages(&avg_x);
   init_averages(&avg_y);
   init_averages(&avg_theta);
   x = 0.0f;
   y = 0.0f;
   w = 0.0f;
+  isSettingWheel = 0;
 }
 void u8_to_float(uint8_t *req, float *des, uint32_t uint8_len)
 {
