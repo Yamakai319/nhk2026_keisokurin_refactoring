@@ -77,8 +77,8 @@ typedef struct {
 } IMUData;
 
 IMUData imu[3];
-float gyro_x, gyro_y, gyro_z;
-float accel_x, accel_y, accel_z;
+volatile float gyro_x, gyro_y, gyro_z;
+volatile float accel_x, accel_y, accel_z;
 double gyro_x_bias = 0.0f;
 double gyro_y_bias = 0.0f;
 double gyro_z_bias = 0.0f;
@@ -110,7 +110,6 @@ double sin_w3 = 2;
 volatile double filtered_x;
 volatile double filtered_y;
 volatile double filtered_theta;
-uint8_t TxData[12] = {};
 //共通の変数
 float dt;
 uint32_t last_time = 0;
@@ -153,7 +152,7 @@ typedef struct {
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-float q[4] = {1.0f, 0.0f, 0.0f, 0.0f};
+volatile float q[4] = {1.0f, 0.0f, 0.0f, 0.0f};
 static MovingAvgData avg_x, avg_y, avg_theta;
 
 int16_t read_encoder_value(int port)
@@ -165,12 +164,9 @@ int16_t read_encoder_value(int port)
   int32_t count_t = 0;
   uint32_t enc_buff = TIM->CNT;
   TIM->CNT = 0;
-  if (enc_buff > 0x8fffffff)
-  {
+  if (enc_buff > 0x8fffffff){
     count_t = (int32_t)enc_buff*-1;
-  }
-  else
-  {
+  }else{
     count_t = (int32_t)enc_buff;
   }
   return (int16_t)count_t;
@@ -296,13 +292,6 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
       float_to_u8(txdata_f, txdata_u8, 3);
       CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
     }
-
-    TxData[0] = (uint8_t) ( ((int16_t)filtered_x) >> 8);
-    TxData[1] = (uint8_t) ( ((int16_t)filtered_x) & 0xff);
-    TxData[2] = (uint8_t) ( ((int16_t)filtered_y) >> 8);
-    TxData[3] = (uint8_t) ( ((int16_t)filtered_y) & 0xff);
-    TxData[4] = (uint8_t) ( ((int16_t)filtered_theta) >> 8);
-    TxData[5] = (uint8_t) ( ((int16_t)filtered_theta) & 0xff);
   }
 }
 
@@ -350,9 +339,6 @@ int main(void)
   MX_TIM8_Init();
   MX_SPI2_Init();
   /* USER CODE BEGIN 2 */
-  init_averages(&avg_x);
-  init_averages(&avg_y);
-  init_averages(&avg_theta);
   if (HAL_OK != interboard_comms_CAN_RxTxSettings_init(&TxHeader)) Error_Handler();
   HAL_TIM_Base_Start_IT(&htim6);
   HAL_TIM_Encoder_Start(&htim1, TIM_CHANNEL_ALL);
@@ -366,7 +352,12 @@ int main(void)
   whoami2 = LSM6_Read(0x0F,2);
   whoami3 = LSM6_Read(0x0F,3);*/
   resetBias();
-  
+  init_averages(&avg_x);
+  init_averages(&avg_y);
+  init_averages(&avg_theta);
+  x = 0.0f;
+  y = 0.0f;
+  w = 0.0f;
   last_time = HAL_GetTick();
   /* USER CODE END 2 */
 
@@ -380,13 +371,13 @@ int main(void)
     //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
     //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
     //printf("accel_x:%d,accel_y:%d,accel_z:%d\r\n",(int)accel_x,(int)accel_y,(int)accel_z);
-    printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]); //unity表示
+    //printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]); //unity表示
     //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
     
     //計測輪
     //printf("1:%f,2:%f,3:%f\r\n",value[0],value[1],value[2]);
     //printf("v1:%f,v2:%f,v3:%f,d1:%f,d2:%f,d3:%f\r\n",dxl,dyl,dwl,filtered_x,filtered_y,filtered_theta);
-    //printf("x:%f,y:%f,w:%f\r\n",x,y,w);
+    printf("x:%f,y:%f,w:%f\r\n",x,y,w);
     
     //printf("\r\n"); //シリアルプロッタ表示
     HAL_Delay(10);
