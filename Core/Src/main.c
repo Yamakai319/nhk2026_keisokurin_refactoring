@@ -93,7 +93,7 @@ float roll, pitch, yaw;
 GPIO_TypeDef* const IMU_CS_PORTS[3] = {IMU1_CS_GPIO_Port, IMU2_CS_GPIO_Port, IMU3_CS_GPIO_Port};
 const uint16_t IMU_CS_PINS[3]       = {IMU1_CS_Pin, IMU2_CS_Pin, IMU3_CS_Pin};
 //計測輪制御の変数
-volatile double value[3];
+volatile int value[3];
 volatile double deg1 = 0.0f; //[rad]
 volatile double deg2 = 0.0f; //[rad]
 volatile double deg3 = 0.0f; //[rad]
@@ -373,7 +373,7 @@ int main(void)
     
         //計測輪
         //printf("%d",isSettingWheel);
-        printf("1:%f,2:%f,3:%f\r\n",value[0],value[1],value[2]);
+        printf("1:%d,2:%d,3:%d\r\n",value[0],value[1],value[2]);
         //printf("vx:%.4f,vy:%.4f,vz:%.4f,\r\n",dxl,dyl,dwl);
         //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
         //printf("x:%.4f,y:%.4f,w:%.4f,\r\n",x,y,w);
