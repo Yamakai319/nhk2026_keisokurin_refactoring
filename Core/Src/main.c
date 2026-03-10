@@ -92,6 +92,11 @@ float beta = 0.1f; //Madgwickフィルタのゲイン
 float roll, pitch, yaw;
 GPIO_TypeDef* const IMU_CS_PORTS[3] = {IMU1_CS_GPIO_Port, IMU2_CS_GPIO_Port, IMU3_CS_GPIO_Port};
 const uint16_t IMU_CS_PINS[3]       = {IMU1_CS_Pin, IMU2_CS_Pin, IMU3_CS_Pin};
+float def_az = 0.0f;
+float a_Ez = 0.0f;
+float accelCVR; //mgをm/s^2に変換する時に掛ける
+float vz = 0.0f; //z軸方向の速度
+float z = 0.0f; //デバッグ用高さ
 //計測輪制御の変数
 volatile int value[3];
 volatile double deg1 = 0.0f; //[rad]
@@ -321,6 +326,14 @@ int main(void)
         MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
         getEulerAngles(); //デバッグ用: クォータニオンをオイラー角に変換
         //compensateGravity(accel_x, accel_y, accel_z); //重力補正
+        a_Ez = 2.0f * (q[1]*q[3] - q[0]*q[2]) * accel_x
+                + 2.0f * (q[2]*q[3] + q[0]*q[1]) * accel_y
+                + (q[0]*q[0] - q[1]*q[1] - q[2]*q[2] + q[3]*q[3]) * accel_z;
+        if (fabs(a_Ez - def_az) >= 20.0f) vz += (a_Ez - def_az)*accelCVR * dt; // a_Ezが大きく変動した時のみvzを加算
+        vz *= 0.999f;
+        //if (vz == 0.0f) def_az = (def_az + a_Ez) * 0.50f;
+        if (fabs(vz) < 0.0005) vz = 0.0f;
+        z += vz * dt;
 
         float txdata_q[4] = {q[0], q[1], q[2], q[3]};
         uint8_t txdata_u8[12] = {0};
@@ -334,7 +347,7 @@ int main(void)
         value[1] = -(float)read_encoder_value(2);
         value[2] = (float)read_encoder_value(3);
     
-        deg1 = ((value[0]/PPR)*2*M_PI) / dt;
+        deg1 = ((value[0]/PPR)*2*M_PI) / dt; //各計測輪の角速度
         deg2 = ((value[1]/PPR)*2*M_PI) / dt;
         deg3 = ((value[2]/PPR)*2*M_PI) / dt;
 
@@ -363,22 +376,25 @@ int main(void)
       print_counter++;
       if (print_counter >= 100) { // 100回に1回（＝100ms周期、1秒間に10回）
         print_counter = 0; // カウンタをリセット
-        //printf(">"); //シリアルプロッタ表示
+        printf(">"); //シリアルプロッタ表示
         //IMU
         //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
         //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
-        //printf("accel_x:%d,accel_y:%d,accel_z:%d\r\n",(int)accel_x,(int)accel_y,(int)accel_z);
+        //printf("accel_x:%d,accel_y:%d,accel_z:%d,",(int)accel_x,(int)accel_y,(int)accel_z);
+        //printf("a_Ez:%.2f,",a_Ez - def_az);
         //printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]); //unity表示
         //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
+        printf("vz:%.4f,",vz);
+        printf("z:%.4f,",z);
     
         //計測輪
         //printf("%d",isSettingWheel);
-        printf("1:%d,2:%d,3:%d\r\n",value[0],value[1],value[2]);
+        //printf("1:%d,2:%d,3:%d\r\n",value[0],value[1],value[2]);
         //printf("vx:%.4f,vy:%.4f,vz:%.4f,\r\n",dxl,dyl,dwl);
         //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
         //printf("x:%.4f,y:%.4f,w:%.4f,\r\n",x,y,w);
     
-        //printf("\r\n"); //シリアルプロッタ表示
+        printf("\r\n"); //シリアルプロッタ表示
       }
     }
     /* USER CODE END WHILE */
@@ -994,22 +1010,28 @@ void resetBias(){
   gyro_y_bias = 0.0f;
   gyro_z_bias = 0.0f;
   for(int i=0; i<1000; i++) {
-    uint8_t buffer6[6];
+    uint8_t buffer6[12];
     for (int j=0; j<3; j++) {
-      LSM6_ReadMulti(0x22, buffer6, 6, j+1); // IMU:一括読み出し
+      LSM6_ReadMulti(0x22, buffer6, 12, j+1); // IMU:一括読み出し
       imu[j].gx = ((int16_t)(buffer6[1] << 8 | buffer6[0]));
       imu[j].gy = ((int16_t)(buffer6[3] << 8 | buffer6[2]));
       imu[j].gz = ((int16_t)(buffer6[5] << 8 | buffer6[4]));
+      imu[j].ax = ((int16_t)(buffer6[7] << 8 | buffer6[6]));
+      imu[j].ay = ((int16_t)(buffer6[9] << 8 | buffer6[8]));
+      imu[j].az = ((int16_t)(buffer6[11]<< 8 | buffer6[10]));
     }
     gyro_x_bias += (float)(-imu[1].gy + imu[0].gy*sin_30 - imu[0].gx*cos_30 + imu[2].gx*cos_30 + imu[2].gy*sin_30);
     gyro_y_bias += (float)( imu[1].gx - imu[0].gy*cos_30 - imu[0].gx*sin_30 - imu[2].gx*sin_30 + imu[2].gy*cos_30);
     gyro_z_bias += (float)( imu[0].gz + imu[1].gz + imu[2].gz );
+    def_az += (float)(imu[0].az + imu[1].az +imu[2].az);
 
     HAL_Delay(1);
   }
   gyro_x_bias = gyro_x_bias *G_sensitivity * 0.001f / 3.0f;
   gyro_y_bias = gyro_y_bias *G_sensitivity * 0.001f / 3.0f;
   gyro_z_bias = gyro_z_bias *G_sensitivity * 0.001f / 3.0f;
+  def_az = def_az * A_sensitivity *0.001f / 3.0f;
+  accelCVR = 9.80665f/def_az;
   isSettingBias = 0;
 }
 void resetWheel(){
