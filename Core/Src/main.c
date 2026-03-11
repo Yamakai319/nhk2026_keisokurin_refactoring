@@ -374,18 +374,18 @@ int main(void)
       }
 
       print_counter++;
-      if (print_counter >= 100) { // 100回に1回（＝100ms周期、1秒間に10回）
+      if (print_counter >= 10) { // 100回に1回（＝100ms周期、1秒間に10回）
         print_counter = 0; // カウンタをリセット
-        printf(">"); //シリアルプロッタ表示
+        //printf(">"); //シリアルプロッタ表示
         //IMU
         //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
         //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
         //printf("accel_x:%d,accel_y:%d,accel_z:%d,",(int)accel_x,(int)accel_y,(int)accel_z);
         //printf("a_Ez:%.2f,",a_Ez - def_az);
-        //printf("%.4f,%.4f,%.4f,%.4f\r\n", q[0], q[1], q[2], -q[3]); //unity表示
+        printf("%.4f,%.4f,%.4f,%.4f\r\n", -q[0], q[1], q[2], q[3]); //unity表示
         //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
-        printf("vz:%.4f,",vz);
-        printf("z:%.4f,",z);
+        //printf("vz:%.4f,",vz);
+        //printf("z:%.4f,",z);
     
         //計測輪
         //printf("%d",isSettingWheel);
@@ -394,7 +394,7 @@ int main(void)
         //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
         //printf("x:%.4f,y:%.4f,w:%.4f,\r\n",x,y,w);
     
-        printf("\r\n"); //シリアルプロッタ表示
+        //printf("\r\n"); //シリアルプロッタ表示
       }
     }
     /* USER CODE END WHILE */
