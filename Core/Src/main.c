@@ -118,6 +118,8 @@ float dt = 0.001f;
 uint32_t last_time = 0;
 uint32_t print_counter = 0;
 volatile uint8_t flag_1ms_update = 0;
+float vx;
+float vy;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -160,16 +162,12 @@ typedef struct {
 /* USER CODE BEGIN 0 */
 volatile float q[4] = {1.0f, 0.0f, 0.0f, 0.0f};
 static MovingAvgData avg_x, avg_y, avg_theta;
-
+TIM_TypeDef* const TIM[3] = {TIM2, TIM8, TIM1};
 int16_t read_encoder_value(int port)
 {
-  TIM_TypeDef* TIM;
-  if (port == 1) { TIM = TIM2; }
-  else if (port == 2) { TIM = TIM8; }
-  else { TIM = TIM1; }
-  
-  int16_t count_t = (int16_t)TIM->CNT;
-  TIM->CNT = 0;
+  TIM_TypeDef* tim = TIM[port-1];
+  int16_t count_t = (int16_t)tim->CNT;
+  tim->CNT = 0;
 
   return count_t;
 }
@@ -325,7 +323,7 @@ int main(void)
         if (dt <= 0) dt = 0.01f; // 0除算防止*/
         MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
         getEulerAngles(); //デバッグ用: クォータニオンをオイラー角に変換
-        //compensateGravity(accel_x, accel_y, accel_z); //重力補正
+
         a_Ez = 2.0f * (q[1]*q[3] - q[0]*q[2]) * accel_x
                 + 2.0f * (q[2]*q[3] + q[0]*q[1]) * accel_y
                 + (q[0]*q[0] - q[1]*q[1] - q[2]*q[2] + q[3]*q[3]) * accel_z;
@@ -351,7 +349,7 @@ int main(void)
         //if (vz == 0.0f) def_az = def_az * 0.99f + a_Ez * 0.01f;
         //if (fabs(vz) < 0.0005) vz = 0.0f;
         z += vz * dt;
-        z *= 0.999f;
+        //z *= 0.999f;
         float txdata_q[4] = {q[0], q[1], q[2], q[3]};
         uint8_t txdata_u8[12] = {0};
 
