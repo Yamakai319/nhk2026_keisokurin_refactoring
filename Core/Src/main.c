@@ -329,12 +329,29 @@ int main(void)
         a_Ez = 2.0f * (q[1]*q[3] - q[0]*q[2]) * accel_x
                 + 2.0f * (q[2]*q[3] + q[0]*q[1]) * accel_y
                 + (q[0]*q[0] - q[1]*q[1] - q[2]*q[2] + q[3]*q[3]) * accel_z;
-        if (fabs(a_Ez - def_az) >= 20.0f) vz += (a_Ez - def_az)*accelCVR * dt; // a_Ezが大きく変動した時のみvzを加算
-        vz *= 0.999f;
-        //if (vz == 0.0f) def_az = (def_az + a_Ez) * 0.50f;
-        if (fabs(vz) < 0.0005) vz = 0.0f;
-        z += vz * dt;
+        if (fabs(a_Ez - def_az) >= 5.0f) vz += (a_Ez - def_az)*accelCVR * dt; // a_Ezが大きく変動した時のみvzを加算
+        if (fabs(a_Ez - def_az) < 5.0f) {
+            // 【静止中・等速中】
+            // 加速度が小さい時は、計算誤差を消すために速度を0へ引き戻す（強めの減衰）
+            vz *= 0.99f; 
 
+            // 速度も十分に小さければ「完全に静止した」とみなす
+            if (fabs(vz) < 0.0005f) {
+                vz = 0.0f;
+                // ここで初めて基準値（def_az）を安全に更新する
+                def_az = (def_az * 0.99f) + (a_Ez * 0.01f);
+            }
+        } else {
+            // 【加減速の真っ最中】
+            // この時は vz を減衰させない！
+            // プラスの加速とマイナスの減速をそのまま足し合わせることで、自然に0へ戻す
+            // (vz *= 1.0f; なので何も書かなくてOK)
+        }
+        //vz *= 0.999f;
+        //if (vz == 0.0f) def_az = def_az * 0.99f + a_Ez * 0.01f;
+        //if (fabs(vz) < 0.0005) vz = 0.0f;
+        z += vz * dt;
+        z *= 0.999f;
         float txdata_q[4] = {q[0], q[1], q[2], q[3]};
         uint8_t txdata_u8[12] = {0};
 
@@ -376,16 +393,16 @@ int main(void)
       print_counter++;
       if (print_counter >= 10) { // 100回に1回（＝100ms周期、1秒間に10回）
         print_counter = 0; // カウンタをリセット
-        //printf(">"); //シリアルプロッタ表示
+        printf(">"); //シリアルプロッタ表示
         //IMU
         //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
         //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
         //printf("accel_x:%d,accel_y:%d,accel_z:%d,",(int)accel_x,(int)accel_y,(int)accel_z);
         //printf("a_Ez:%.2f,",a_Ez - def_az);
-        printf("%.4f,%.4f,%.4f,%.4f\r\n", -q[0], q[1], q[2], q[3]); //unity表示
+        //printf("%.4f,%.4f,%.4f,%.4f\r\n", -q[0], q[1], q[2], q[3]); //unity表示
         //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
-        //printf("vz:%.4f,",vz);
-        //printf("z:%.4f,",z);
+        printf("vz:%.4f,",vz);
+        printf("z:%.4f,",z);
     
         //計測輪
         //printf("%d",isSettingWheel);
@@ -394,7 +411,7 @@ int main(void)
         //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
         //printf("x:%.4f,y:%.4f,w:%.4f,\r\n",x,y,w);
     
-        //printf("\r\n"); //シリアルプロッタ表示
+        printf("\r\n"); //シリアルプロッタ表示
       }
     }
     /* USER CODE END WHILE */
