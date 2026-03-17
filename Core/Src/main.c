@@ -44,14 +44,9 @@
 #define R 30.0//mm  //radious of wheel
 #define CONV M_PI / 180.0f // 度/秒 を ラジアン/秒 に変換する時に掛ける
 #define PPR 1000.0 //pulses per revolution
-#define L_1 234.15 //[mm]
-#define L_2 178.44 //[mm]
-#define L_3 178.44 //[mm]
-#define SIN_beta 80.7/178.44
-#define COS_beta 159.15/178.44
-#define PHI_1 M_PI/2 //[rad]
-#define PHI_2 M_PI/3 //[rad]
-#define PHI_3 M_PI*2/3 //[rad]
+#define L_1 249.15 //[mm]
+#define L_2 192.45 //[mm]
+#define L_3 225.85 //[mm]
 #define AVG_WINDOW_SIZE 25
 /* USER CODE END PM */
 
@@ -108,7 +103,6 @@ volatile double w = 0.0f; //[rad]
 volatile double dxl;
 volatile double dyl;
 volatile double dwl;
-float cos_w1, cos_w2, cos_w3, sin_w1, sin_w2, sin_w3;
 
 volatile double filtered_vx;
 volatile double filtered_vy;
@@ -246,11 +240,7 @@ int main(void)
   HAL_Init();
 
   /* USER CODE BEGIN Init */
-  //計測輪用
-  cos_w1 = cos(PHI_1); cos_w2 = SIN_beta; cos_w3 = -SIN_beta;
-  sin_w1 = sin(PHI_1); sin_w2 = COS_beta; sin_w3 = COS_beta;
-  //IMU用
-  cos_30 = sqrt(3)/2; sin_30 = 0.50f;
+  cos_30 = sqrt(3)/2; sin_30 = 0.50f;//IMU用
   /* USER CODE END Init */
 
   /* Configure the system clock */
@@ -366,9 +356,9 @@ int main(void)
         deg2 = ((value[1]/PPR)*2*M_PI) / dt;
         deg3 = ((value[2]/PPR)*2*M_PI) / dt;
 
-        dxl = ((-L_3*sin_w3-L_2*sin_w2)*deg1 + L_1*sin_w1*(deg2 + deg3)) * R / (L_2*sin_w2+L_3*sin_w3) ;
-        dyl = (-L_3*sin_w3*deg2 + L_2*sin_w2*deg3) * R / (L_2*sin_w2+L_3*sin_w3);
-        dwl = -(deg2 + deg3) * R / (L_2*sin_w2+L_3*sin_w3);
+        dxl = ((-L_3 - L_2)*deg1 + L_1*(deg2 + deg3)) * R / (L_2 +L_3) ;
+        dyl = (-L_3*deg2 + L_2*deg3) * R / (L_2 + L_3);
+        dwl = -(deg2 + deg3) * R / (L_2 + L_3);
 
         //x += dxl*cos(w + dwl/2) - dyl*sin(w + dwl/2);
         //y += dxl*sin(w + dwl/2) + dyl*cos(w + dwl/2);
