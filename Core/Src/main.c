@@ -110,8 +110,8 @@ volatile double dyl;
 volatile double dwl;
 float cos_w1, cos_w2, cos_w3, sin_w1, sin_w2, sin_w3;
 
-volatile double filtered_x;
-volatile double filtered_y;
+volatile double filtered_vx;
+volatile double filtered_vy;
 volatile double filtered_theta;
 //共通の変数
 float dt = 0.001f;
@@ -374,22 +374,26 @@ int main(void)
         //y += dxl*sin(w + dwl/2) + dyl*cos(w + dwl/2);
 
         // 移動平均を計算（計算負荷は非常に低い）
-        filtered_x = update_ma_isr(&avg_x, dxl) * 0.001f; //mに変換 
-        filtered_y = update_ma_isr(&avg_y, dyl) * 0.001f; //mに変換
+        filtered_vx = update_ma_isr(&avg_x, dxl) * 0.001f; //mに変換 
+        filtered_vy = update_ma_isr(&avg_y, dyl) * 0.001f; //mに変換
         filtered_theta = update_ma_isr(&avg_theta, dwl);
 
-        x += (filtered_x * cos(w) - filtered_y * sin(w)) * dt;
-        y += (filtered_x * sin(w) + filtered_y * cos(w)) * dt;
-        w += filtered_theta * dt;
+        if (isSettingBias == 0) {
+          w = atan2f(2.0f * (q[1]*q[2] + q[0]*q[3]), q[0]*q[0] + q[1]*q[1] - q[2]*q[2] - q[3]*q[3]);
+        }else{
+          w += filtered_theta * dt;
+        }
+        x += (filtered_vx * cos(w) - filtered_vy * sin(w)) * dt;
+        y += (filtered_vx * sin(w) + filtered_vy * cos(w)) * dt;
 
-        float txdata_f[3] = {filtered_x, filtered_y, filtered_theta};
+        float txdata_f[3] = {filtered_vx, filtered_vy, filtered_theta};
         uint8_t txdata_u8[12] = {0};
         float_to_u8(txdata_f, txdata_u8, 3);
         CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
       }
-
+      //以下デバッグ用
       print_counter++;
-      if (print_counter >= 10) { // 100回に1回（＝100ms周期、1秒間に10回）
+      if (print_counter >= 10) { // 10回に1回（＝10ms周期、100Hz）
         print_counter = 0; // カウンタをリセット
         printf(">"); //シリアルプロッタ表示
         //IMU
@@ -399,15 +403,15 @@ int main(void)
         //printf("a_Ez:%.2f,",a_Ez - def_az);
         //printf("%.4f,%.4f,%.4f,%.4f\r\n", -q[0], q[1], q[2], q[3]); //unity表示
         //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
-        printf("vz:%.4f,",vz);
-        printf("z:%.4f,",z);
+        //printf("vz:%.4f,",vz);
+        //printf("z:%.4f,",z);
     
         //計測輪
         //printf("%d",isSettingWheel);
         //printf("1:%d,2:%d,3:%d\r\n",value[0],value[1],value[2]);
         //printf("vx:%.4f,vy:%.4f,vz:%.4f,\r\n",dxl,dyl,dwl);
         //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
-        //printf("x:%.4f,y:%.4f,w:%.4f,\r\n",x,y,w);
+        printf("x:%.4f,y:%.4f,w:%.4f,\r\n",x,y,w);
     
         printf("\r\n"); //シリアルプロッタ表示
       }
