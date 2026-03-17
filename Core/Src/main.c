@@ -351,10 +351,10 @@ int main(void)
         z += vz * dt;
         //z *= 0.999f;
         float txdata_q[4] = {q[0], q[1], q[2], q[3]};
-        uint8_t txdata_u8[12] = {0};
+        uint8_t txdata_u8[16] = {0};
 
-        float_to_u8(txdata_q, txdata_u8, 3);
-        CAN_SEND(CAN_ID_QUATERNION, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
+        float_to_u8(txdata_q, txdata_u8, 4);
+        CAN_SEND(CAN_ID_QUATERNION, FDCAN_DLC_BYTES_16, txdata_u8, &hfdcan1, &TxHeader);
       }
 
 	    if (isSettingWheel == 0) { // 計測輪有効のとき
