@@ -218,6 +218,79 @@ void HAL_FDCAN_RxFifo1Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo1ITs)
 
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){ //タイマー割り込み
 	if (&htim6 == htim) { // 1000Hz
+    if (isSettingBias == 0){ //IMUがON、バイアス算出済みのとき
+        uint8_t buffer[12];
+        for (int i=0; i<3; i++){
+          LSM6_ReadMulti(0x22, buffer, 12, i+1); // IMU:一括読み出し
+          imu[i].gx = ((int16_t)(buffer[1] << 8 | buffer[0]));
+          imu[i].gy = ((int16_t)(buffer[3] << 8 | buffer[2]));
+          imu[i].gz = ((int16_t)(buffer[5] << 8 | buffer[4]));
+          imu[i].ax = ((int16_t)(buffer[7] << 8 | buffer[6]));
+          imu[i].ay = ((int16_t)(buffer[9] << 8 | buffer[8]));
+          imu[i].az = ((int16_t)(buffer[11] << 8 | buffer[10]));
+        }
+
+        gyro_x = (float)(-imu[1].gy + imu[0].gy*sin_30 - imu[0].gx*cos_30 + imu[2].gx*cos_30 + imu[2].gy*sin_30)*G_sensitivity/3.0f - gyro_x_bias;
+        gyro_y = (float)( imu[1].gx - imu[0].gy*cos_30 - imu[0].gx*sin_30 - imu[2].gx*sin_30 + imu[2].gy*cos_30)*G_sensitivity/3.0f - gyro_y_bias;
+        gyro_z = (float)( imu[0].gz + imu[1].gz + imu[2].gz )*G_sensitivity/3.0f - gyro_z_bias;
+
+        accel_x = (float)(-imu[1].ay + imu[0].ay*sin_30 - imu[0].ax*cos_30 + imu[2].ax*cos_30 + imu[2].ay*sin_30)*A_sensitivity/3.0f;
+        accel_y = (float)( imu[1].ax - imu[0].ay*cos_30 - imu[0].ax*sin_30 - imu[2].ax*sin_30 + imu[2].ay*cos_30)*A_sensitivity/3.0f;
+        accel_z = (float)( imu[0].az + imu[1].az + imu[2].az )*A_sensitivity/3.0f;
+
+        if (fabs(gyro_x) < 0.5) gyro_x = 0.0;
+        if (fabs(gyro_y) < 0.5) gyro_y = 0.0;
+        if (fabs(gyro_z) < 0.5) gyro_z = 0.0;
+
+        MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
+        getEulerAngles(); //デバッグ用: クォータニオンをオイラー角に変換
+
+        a_Ez = 2.0f * (q[1]*q[3] - q[0]*q[2]) * accel_x + 2.0f * (q[2]*q[3] + q[0]*q[1]) * accel_y + (q[0]*q[0] - q[1]*q[1] - q[2]*q[2] + q[3]*q[3]) * accel_z;
+
+        if (fabs(a_Ez - def_az) < 5.0f) {// 【静止中・等速中】
+          vz *= 0.99f; // 加速度が小さい時は、計算誤差を消すために速度を0へ引き戻す（強めの減衰）
+            
+          if (fabs(vz) < 0.0005f) {
+              vz = 0.0f; // 速度が十分に小さければ「完全に静止した」とみなす
+              def_az = (def_az * 0.99f) + (a_Ez * 0.01f); // ここで初めて基準値（def_az）を安全に更新する
+              accelCVR = 9.80665f/def_az;
+          }
+        }else{
+          vz += (a_Ez - def_az)*accelCVR * dt; // a_Ezが大きく変動した時のみvzを加算
+        }
+
+        z += vz * dt;
+        //z *= 0.999f;
+    }
+    if (isSettingWheel == 0) { // 計測輪有効のとき
+        value[0] = (float)read_encoder_value(1);
+        value[1] = -(float)read_encoder_value(2);
+        value[2] = (float)read_encoder_value(3);
+        sum_value[0] += value[0];
+        sum_value[1] += value[1];
+        sum_value[2] += value[2];
+    
+        deg1 = ((value[0] / PPR) * 2 * M_PI) / dt; //各計測輪の角速度
+        deg2 = ((value[1] / PPR) * 2 * M_PI) / dt;
+        deg3 = ((value[2] / PPR) * 2 * M_PI) / dt;
+
+        dxl = ((-L_3 - L_2) * deg1 + L_1 * (deg2 + deg3)) * R / (L_2 + L_3) ;
+        dyl = (-L_3 * deg2 + L_2 * deg3) * R / (L_2 + L_3);
+        dwl = -(deg2 + deg3) * R / (L_2 + L_3);
+
+        // 移動平均を計算（計算負荷は非常に低い）
+        filtered_vx = update_ma_isr(&avg_x, dxl) * 0.001f; //mに変換 
+        filtered_vy = update_ma_isr(&avg_y, dyl) * 0.001f; //mに変換
+        filtered_theta = update_ma_isr(&avg_theta, dwl);
+
+        if (isSettingBias == 0) {
+          w = atan2f(2.0f * (q[0] * q[3] + q[1] * q[2]), 1.0f - 2.0f * (q[2] * q[2] + q[3] * q[3]));
+        }else{
+          w += filtered_theta * dt;
+        }
+        x += (filtered_vx * cos(w) - filtered_vy * sin(w)) * dt;
+        y += (filtered_vx * sin(w) + filtered_vy * cos(w)) * dt;
+    }
     flag_1ms_update = 1;
   }
 }
@@ -284,90 +357,17 @@ int main(void)
   {
     if (flag_1ms_update == 1){
       flag_1ms_update = 0;
-      if (isSettingBias == 0){ //IMUがON、バイアス算出済みのとき
-        uint8_t buffer[12];
-        for (int i=0; i<3; i++){
-          LSM6_ReadMulti(0x22, buffer, 12, i+1); // IMU:一括読み出し
-          imu[i].gx = ((int16_t)(buffer[1] << 8 | buffer[0]));
-          imu[i].gy = ((int16_t)(buffer[3] << 8 | buffer[2]));
-          imu[i].gz = ((int16_t)(buffer[5] << 8 | buffer[4]));
-          imu[i].ax = ((int16_t)(buffer[7] << 8 | buffer[6]));
-          imu[i].ay = ((int16_t)(buffer[9] << 8 | buffer[8]));
-          imu[i].az = ((int16_t)(buffer[11] << 8 | buffer[10]));
-        }
 
-        gyro_x = (float)(-imu[1].gy + imu[0].gy*sin_30 - imu[0].gx*cos_30 + imu[2].gx*cos_30 + imu[2].gy*sin_30)*G_sensitivity/3.0f - gyro_x_bias;
-        gyro_y = (float)( imu[1].gx - imu[0].gy*cos_30 - imu[0].gx*sin_30 - imu[2].gx*sin_30 + imu[2].gy*cos_30)*G_sensitivity/3.0f - gyro_y_bias;
-        gyro_z = (float)( imu[0].gz + imu[1].gz + imu[2].gz )*G_sensitivity/3.0f - gyro_z_bias;
+      float txdata_q[4] = {q[0], q[1], q[2], q[3]};
+      uint8_t txdata_u8[16] = {0};
+      float_to_u8(txdata_q, txdata_u8, 4);
+      CAN_SEND(CAN_ID_QUATERNION, FDCAN_DLC_BYTES_16, txdata_u8, &hfdcan1, &TxHeader);
 
-        accel_x = (float)(-imu[1].ay + imu[0].ay*sin_30 - imu[0].ax*cos_30 + imu[2].ax*cos_30 + imu[2].ay*sin_30)*A_sensitivity/3.0f;
-        accel_y = (float)( imu[1].ax - imu[0].ay*cos_30 - imu[0].ax*sin_30 - imu[2].ax*sin_30 + imu[2].ay*cos_30)*A_sensitivity/3.0f;
-        accel_z = (float)( imu[0].az + imu[1].az + imu[2].az )*A_sensitivity/3.0f;
-
-        if (fabs(gyro_x) < 0.5) gyro_x = 0.0;
-        if (fabs(gyro_y) < 0.5) gyro_y = 0.0;
-        if (fabs(gyro_z) < 0.5) gyro_z = 0.0;
-
-        MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
-        getEulerAngles(); //デバッグ用: クォータニオンをオイラー角に変換
-
-        a_Ez = 2.0f * (q[1]*q[3] - q[0]*q[2]) * accel_x + 2.0f * (q[2]*q[3] + q[0]*q[1]) * accel_y + (q[0]*q[0] - q[1]*q[1] - q[2]*q[2] + q[3]*q[3]) * accel_z;
-
-        if (fabs(a_Ez - def_az) < 5.0f) {// 【静止中・等速中】
-          vz *= 0.99f; // 加速度が小さい時は、計算誤差を消すために速度を0へ引き戻す（強めの減衰）
-            
-          if (fabs(vz) < 0.0005f) {
-              vz = 0.0f; // 速度が十分に小さければ「完全に静止した」とみなす
-              def_az = (def_az * 0.99f) + (a_Ez * 0.01f); // ここで初めて基準値（def_az）を安全に更新する
-              accelCVR = 9.80665f/def_az;
-          }
-        }else{
-          vz += (a_Ez - def_az)*accelCVR * dt; // a_Ezが大きく変動した時のみvzを加算
-        }
-
-        z += vz * dt;
-        //z *= 0.999f;
-
-        float txdata_q[4] = {q[0], q[1], q[2], q[3]};
-        uint8_t txdata_u8[16] = {0};
-        float_to_u8(txdata_q, txdata_u8, 4);
-        CAN_SEND(CAN_ID_QUATERNION, FDCAN_DLC_BYTES_16, txdata_u8, &hfdcan1, &TxHeader);
-      }
-
-	    if (isSettingWheel == 0) { // 計測輪有効のとき
-        value[0] = (float)read_encoder_value(1);
-        value[1] = -(float)read_encoder_value(2);
-        value[2] = (float)read_encoder_value(3);
-        sum_value[0] += value[0];
-        sum_value[1] += value[1];
-        sum_value[2] += value[2];
-    
-        deg1 = ((value[0] / PPR) * 2 * M_PI) / dt; //各計測輪の角速度
-        deg2 = ((value[1] / PPR) * 2 * M_PI) / dt;
-        deg3 = ((value[2] / PPR) * 2 * M_PI) / dt;
-
-        dxl = ((-L_3 - L_2) * deg1 + L_1 * (deg2 + deg3)) * R / (L_2 + L_3) ;
-        dyl = (-L_3 * deg2 + L_2 * deg3) * R / (L_2 + L_3);
-        dwl = -(deg2 + deg3) * R / (L_2 + L_3);
-
-        // 移動平均を計算（計算負荷は非常に低い）
-        filtered_vx = update_ma_isr(&avg_x, dxl) * 0.001f; //mに変換 
-        filtered_vy = update_ma_isr(&avg_y, dyl) * 0.001f; //mに変換
-        filtered_theta = update_ma_isr(&avg_theta, dwl);
-
-        if (isSettingBias == 0) {
-          w = atan2f(2.0f * (q[0] * q[3] + q[1] * q[2]), 1.0f - 2.0f * (q[2] * q[2] + q[3] * q[3]));
-        }else{
-          w += filtered_theta * dt;
-        }
-        x += (filtered_vx * cos(w) - filtered_vy * sin(w)) * dt;
-        y += (filtered_vx * sin(w) + filtered_vy * cos(w)) * dt;
-
-        float txdata_f[3] = {filtered_vx, filtered_vy, filtered_theta};
-        uint8_t txdata_u8[12] = {0};
-        float_to_u8(txdata_f, txdata_u8, 3);
-        CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
-      }
+      float txdata_f[3] = {filtered_vx, filtered_vy, filtered_theta};
+      uint8_t txdata_u8[12] = {0};
+      float_to_u8(txdata_f, txdata_u8, 3);
+      CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
+	    
       //以下デバッグ用
       print_counter++;
       if (print_counter >= 100) { // 100回に1回（＝100ms周期、10Hz）
