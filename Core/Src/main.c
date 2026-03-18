@@ -94,7 +94,7 @@ float vz = 0.0f; //z軸方向の速度
 float z = 0.0f; //デバッグ用高さ
 //計測輪制御の変数
 volatile int value[3];
-volatile int sum[3];
+volatile int sum_value[3];
 volatile double deg1 = 0.0f; //[rad]
 volatile double deg2 = 0.0f; //[rad]
 volatile double deg3 = 0.0f; //[rad]
@@ -345,9 +345,9 @@ int main(void)
         value[0] = (float)read_encoder_value(1);
         value[1] = -(float)read_encoder_value(2);
         value[2] = (float)read_encoder_value(3);
-        sum[0] += value[0];
-        sum[1] += value[1];
-        sum[2] += value[2];
+        sum_value[0] += value[0];
+        sum_value[1] += value[1];
+        sum_value[2] += value[2];
     
         deg1 = ((value[0]/PPR)*2*M_PI) / dt; //各計測輪の角速度
         deg2 = ((value[1]/PPR)*2*M_PI) / dt;
@@ -396,10 +396,10 @@ int main(void)
         //計測輪
         //printf("%d",isSettingWheel);
         //printf("1:%d,2:%d,3:%d\r\n",value[0],value[1],value[2]);
-        printf("%d,%d,%d",sum[0],sum[1],sum[2]);
+        //printf("%d,%d,%d",sum[0],sum[1],sum[2]);
         //printf("vx:%.4f,vy:%.4f,vz:%.4f,\r\n",dxl,dyl,dwl);
         //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
-        //printf("x:%.4f,y:%.4f,w:%.4f,\r\n",x,y,w);
+        printf("x:%.4f,y:%.4f,w:%.4f,\r\n",x,y,w);
     
         printf("\r\n"); //シリアルプロッタ表示
       }
@@ -1049,9 +1049,9 @@ void resetWheel(){
   x = 0.0f;
   y = 0.0f;
   w = 0.0f;
-  sum[0] = 0;
-  sum[1] = 0;
-  sum[2] = 0;
+  sum_value[0] = 0;
+  sum_value[1] = 0;
+  sum_value[2] = 0;
   isSettingWheel = 0;
 }
 void u8_to_float(uint8_t *req, float *des, uint32_t uint8_len)
