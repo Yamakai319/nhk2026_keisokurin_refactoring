@@ -349,12 +349,12 @@ int main(void)
         sum_value[1] += value[1];
         sum_value[2] += value[2];
     
-        deg1 = ((value[0]/PPR)*2*M_PI) / dt; //各計測輪の角速度
-        deg2 = ((value[1]/PPR)*2*M_PI) / dt;
-        deg3 = ((value[2]/PPR)*2*M_PI) / dt;
+        deg1 = ((value[0]/PPR) * 2 * M_PI) / dt; //各計測輪の角速度
+        deg2 = ((value[1]/PPR) * 2 * M_PI) / dt;
+        deg3 = ((value[2]/PPR) * 2 * M_PI) / dt;
 
-        dxl = ((-L_3 - L_2)*deg1 + L_1*(deg2 + deg3)) * R / (L_2 +L_3) ;
-        dyl = (-L_3*deg2 + L_2*deg3) * R / (L_2 + L_3);
+        dxl = ((-L_3 - L_2) * deg1 + L_1 * (deg2 + deg3)) * R / (L_2 +L_3) ;
+        dyl = (-L_3*deg2 + L_2 * deg3) * R / (L_2 + L_3);
         dwl = -(deg2 + deg3) * R / (L_2 + L_3);
 
         //x += dxl*cos(w + dwl/2) - dyl*sin(w + dwl/2);
@@ -366,7 +366,7 @@ int main(void)
         filtered_theta = update_ma_isr(&avg_theta, dwl);
 
         if (isSettingBias == 0) {
-          w = atan2f(2.0f * (q[1]*q[2] + q[0]*q[3]), q[0]*q[0] + q[1]*q[1] - q[2]*q[2] - q[3]*q[3]);
+          w = atan2f(2.0f * (q[0] * q[3] + q[1] * q[2]), 1.0f - 2.0f * (q[2] * q[2] + q[3] * q[3]));
         }else{
           w += filtered_theta * dt;
         }
@@ -380,9 +380,9 @@ int main(void)
       }
       //以下デバッグ用
       print_counter++;
-      if (print_counter >= 10) { // 10回に1回（＝10ms周期、100Hz）
+      if (print_counter >= 100) { // 100回に1回（＝100ms周期、10Hz）
         print_counter = 0; // カウンタをリセット
-        printf(">"); //シリアルプロッタ表示
+        //printf(">"); //シリアルプロッタ表示
         //IMU
         //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
         //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
@@ -399,9 +399,9 @@ int main(void)
         //printf("%d,%d,%d",sum[0],sum[1],sum[2]);
         //printf("vx:%.4f,vy:%.4f,vz:%.4f,\r\n",dxl,dyl,dwl);
         //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
-        printf("x:%.4f,y:%.4f,w:%.4f,\r\n",x,y,w);
+        printf("x:%.4f,y:%.4f,w:%.4f,",x,y,w);
     
-        printf("\r\n"); //シリアルプロッタ表示
+        //printf("\r\n"); //シリアルプロッタ表示
       }
     }
     /* USER CODE END WHILE */
