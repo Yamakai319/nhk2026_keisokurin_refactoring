@@ -308,35 +308,28 @@ int main(void)
         if (fabs(gyro_y) < 0.5) gyro_y = 0.0;
         if (fabs(gyro_z) < 0.5) gyro_z = 0.0;
 
-        /*uint32_t now = HAL_GetTick();
-        dt = (float)(now - last_time) * 0.001f; // 秒単位に変換
-        last_time = now;
-        if (dt <= 0) dt = 0.01f; // 0除算防止*/
         MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
         getEulerAngles(); //デバッグ用: クォータニオンをオイラー角に変換
 
-        a_Ez = 2.0f * (q[1]*q[3] - q[0]*q[2]) * accel_x
-                + 2.0f * (q[2]*q[3] + q[0]*q[1]) * accel_y
-                + (q[0]*q[0] - q[1]*q[1] - q[2]*q[2] + q[3]*q[3]) * accel_z;
-        if (fabs(a_Ez - def_az) >= 5.0f) vz += (a_Ez - def_az)*accelCVR * dt; // a_Ezが大きく変動した時のみvzを加算
+        a_Ez = 2.0f * (q[1]*q[3] - q[0]*q[2]) * accel_x + 2.0f * (q[2]*q[3] + q[0]*q[1]) * accel_y + (q[0]*q[0] - q[1]*q[1] - q[2]*q[2] + q[3]*q[3]) * accel_z;
+
         if (fabs(a_Ez - def_az) < 5.0f) {// 【静止中・等速中】
-            vz *= 0.99f; // 加速度が小さい時は、計算誤差を消すために速度を0へ引き戻す（強めの減衰）
+          vz *= 0.99f; // 加速度が小さい時は、計算誤差を消すために速度を0へ引き戻す（強めの減衰）
             
-            if (fabs(vz) < 0.0005f) {
-                vz = 0.0f; // 速度が十分に小さければ「完全に静止した」とみなす
-                def_az = (def_az * 0.99f) + (a_Ez * 0.01f); // ここで初めて基準値（def_az）を安全に更新する
-                accelCVR = 9.80665f/def_az;
-            }
-        } else { // 【加減速の真っ最中】
-            // この時は vz を減衰させない！
-            // プラスの加速とマイナスの減速をそのまま足し合わせることで、自然に0へ戻す
-            // (vz *= 1.0f; なので何も書かなくてOK)
+          if (fabs(vz) < 0.0005f) {
+              vz = 0.0f; // 速度が十分に小さければ「完全に静止した」とみなす
+              def_az = (def_az * 0.99f) + (a_Ez * 0.01f); // ここで初めて基準値（def_az）を安全に更新する
+              accelCVR = 9.80665f/def_az;
+          }
+        }else{
+          vz += (a_Ez - def_az)*accelCVR * dt; // a_Ezが大きく変動した時のみvzを加算
         }
+
         z += vz * dt;
         //z *= 0.999f;
+
         float txdata_q[4] = {q[0], q[1], q[2], q[3]};
         uint8_t txdata_u8[16] = {0};
-
         float_to_u8(txdata_q, txdata_u8, 4);
         CAN_SEND(CAN_ID_QUATERNION, FDCAN_DLC_BYTES_16, txdata_u8, &hfdcan1, &TxHeader);
       }
@@ -349,16 +342,13 @@ int main(void)
         sum_value[1] += value[1];
         sum_value[2] += value[2];
     
-        deg1 = ((value[0]/PPR) * 2 * M_PI) / dt; //各計測輪の角速度
-        deg2 = ((value[1]/PPR) * 2 * M_PI) / dt;
-        deg3 = ((value[2]/PPR) * 2 * M_PI) / dt;
+        deg1 = ((value[0] / PPR) * 2 * M_PI) / dt; //各計測輪の角速度
+        deg2 = ((value[1] / PPR) * 2 * M_PI) / dt;
+        deg3 = ((value[2] / PPR) * 2 * M_PI) / dt;
 
-        dxl = ((-L_3 - L_2) * deg1 + L_1 * (deg2 + deg3)) * R / (L_2 +L_3) ;
-        dyl = (-L_3*deg2 + L_2 * deg3) * R / (L_2 + L_3);
+        dxl = ((-L_3 - L_2) * deg1 + L_1 * (deg2 + deg3)) * R / (L_2 + L_3) ;
+        dyl = (-L_3 * deg2 + L_2 * deg3) * R / (L_2 + L_3);
         dwl = -(deg2 + deg3) * R / (L_2 + L_3);
-
-        //x += dxl*cos(w + dwl/2) - dyl*sin(w + dwl/2);
-        //y += dxl*sin(w + dwl/2) + dyl*cos(w + dwl/2);
 
         // 移動平均を計算（計算負荷は非常に低い）
         filtered_vx = update_ma_isr(&avg_x, dxl) * 0.001f; //mに変換 
