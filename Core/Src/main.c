@@ -94,8 +94,8 @@ float a_Ez = 0.0f;
 float accelCVR; //mgをm/s^2に変換する時に掛ける
 float vz = 0.0f; //z軸方向の速度
 float z = 0.0f; //デバッグ用高さ
-int up;
-int step_state;
+int step_state = 0;
+int next_step_state = 0;
 //計測輪制御の変数
 volatile int value[3];
 volatile int sum_value[3];
@@ -267,7 +267,11 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){ //タイマー割�
         z += vz * dt;
         z *= 0.999f;
         if (z >= 0.15) {
-
+          next_step_state = step_state + 1;
+        } else if (z <= -0.15){
+          next_step_state = step_state - 1;
+        } else {
+          step_state = next_step_state;
         }
     }
     if (isSettingWheel == 0) { // 計測輪有効のとき
@@ -377,6 +381,11 @@ int main(void)
       uint8_t txdata2_u8[12] = {0};
       float_to_u8(txdata_f, txdata2_u8, 3);
       CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata2_u8, &hfdcan1, &TxHeader);
+
+      float txdata_s[1] = {step_state};
+      uint8_t txdata3_u8[4] = {0};
+      float_to_u8(txdata_s, txdata3_u8, 1);
+      CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_4, txdata3_u8, &hfdcan1, &TxHeader);
 	    
       //以下デバッグ用
       print_counter++;
@@ -392,6 +401,7 @@ int main(void)
         printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
         //printf("vz:%.4f,",vz);
         //printf("z:%.4f,",z);
+        printf("step:%d",step_state);
     
         //計測輪
         //printf("%d",isSettingWheel);
