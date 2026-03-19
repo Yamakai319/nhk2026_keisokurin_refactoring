@@ -95,7 +95,7 @@ float accelCVR; //mgをm/s^2に変換する時に掛ける
 float vz = 0.0f; //z軸方向の速度
 float z = 0.0f; //デバッグ用高さ
 int step_state = 0;
-int next_step_state = 0;
+bool isCrossingStep = false;
 //計測輪制御の変数
 volatile int value[3];
 volatile int sum_value[3];
@@ -266,12 +266,15 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){ //タイマー割�
 
         z += vz * dt;
         z *= 0.999f;
-        if (z >= 0.15) {
-          next_step_state = step_state + 1;
-        } else if (z <= -0.15){
-          next_step_state = step_state - 1;
-        } else {
-          step_state = next_step_state;
+        if (z >= 0.15f && isCrossingStep == false) {
+          step_state += 1;
+          isCrossingStep = true; // 「今、段差を越え中！」と記録
+        } else if (z <= -0.15f && isCrossingStep == false) {
+          step_state -= 1;
+          isCrossingStep = true; // 「今、段差を降り中！」と記録  
+        }
+        if (fabs(z) < 0.05f) {
+          isCrossingStep = false; 
         }
     }
     if (isSettingWheel == 0) { // 計測輪有効のとき
