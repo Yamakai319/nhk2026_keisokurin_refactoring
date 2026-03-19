@@ -80,6 +80,7 @@ float gyro_y_bias = 0.0f;
 float gyro_z_bias = 0.0f;
 const float G_sensitivity = 0.070f;
 const float A_sensitivity = 0.488f;
+const float GYRO_Z_SCALE = 0.9965f;
 float cos_30, sin_30;
 bool isSettingBias = 1;
 bool isSettingWheel = 1;
@@ -233,6 +234,7 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){ //タイマー割�
         gyro_x = (float)(-imu[1].gy + imu[0].gy*sin_30 - imu[0].gx*cos_30 + imu[2].gx*cos_30 + imu[2].gy*sin_30)*G_sensitivity/3.0f - gyro_x_bias;
         gyro_y = (float)( imu[1].gx - imu[0].gy*cos_30 - imu[0].gx*sin_30 - imu[2].gx*sin_30 + imu[2].gy*cos_30)*G_sensitivity/3.0f - gyro_y_bias;
         gyro_z = (float)( imu[0].gz + imu[1].gz + imu[2].gz )*G_sensitivity/3.0f - gyro_z_bias;
+        gyro_z = gyro_z * GYRO_Z_SCALE;
 
         accel_x = (float)(-imu[1].ay + imu[0].ay*sin_30 - imu[0].ax*cos_30 + imu[2].ax*cos_30 + imu[2].ay*sin_30)*A_sensitivity/3.0f;
         accel_y = (float)( imu[1].ax - imu[0].ay*cos_30 - imu[0].ax*sin_30 - imu[2].ax*sin_30 + imu[2].ay*cos_30)*A_sensitivity/3.0f;
@@ -359,18 +361,18 @@ int main(void)
       flag_1ms_update = 0;
 
       float txdata_q[4] = {q[0], q[1], q[2], q[3]};
-      uint8_t txdata_u8[16] = {0};
-      float_to_u8(txdata_q, txdata_u8, 4);
-      CAN_SEND(CAN_ID_QUATERNION, FDCAN_DLC_BYTES_16, txdata_u8, &hfdcan1, &TxHeader);
+      uint8_t txdata1_u8[16] = {0};
+      float_to_u8(txdata_q, txdata1_u8, 4);
+      CAN_SEND(CAN_ID_QUATERNION, FDCAN_DLC_BYTES_16, txdata1_u8, &hfdcan1, &TxHeader);
 
       float txdata_f[3] = {filtered_vx, filtered_vy, filtered_theta};
-      uint8_t txdata_u8[12] = {0};
-      float_to_u8(txdata_f, txdata_u8, 3);
-      CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata_u8, &hfdcan1, &TxHeader);
+      uint8_t txdata2_u8[12] = {0};
+      float_to_u8(txdata_f, txdata2_u8, 3);
+      CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_12, txdata2_u8, &hfdcan1, &TxHeader);
 	    
       //以下デバッグ用
       print_counter++;
-      if (print_counter >= 100) { // 100回に1回（＝100ms周期、10Hz）
+      if (print_counter >= 500) { // 100回に1回（＝100ms周期、10Hz）
         print_counter = 0; // カウンタをリセット
         //printf(">"); //シリアルプロッタ表示
         //IMU
@@ -379,7 +381,7 @@ int main(void)
         //printf("accel_x:%d,accel_y:%d,accel_z:%d,",(int)accel_x,(int)accel_y,(int)accel_z);
         //printf("a_Ez:%.2f,",a_Ez - def_az);
         //printf("%.4f,%.4f,%.4f,%.4f\r\n", -q[0], q[1], q[2], q[3]); //unity表示
-        //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
+        printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
         //printf("vz:%.4f,",vz);
         //printf("z:%.4f,",z);
     
@@ -389,7 +391,7 @@ int main(void)
         //printf("%d,%d,%d",sum[0],sum[1],sum[2]);
         //printf("vx:%.4f,vy:%.4f,vz:%.4f,\r\n",dxl,dyl,dwl);
         //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
-        printf("x:%.4f,y:%.4f,w:%.4f,",x,y,w);
+        //printf("x:%.4f,y:%.4f,w:%.4f,",x,y,w);
     
         //printf("\r\n"); //シリアルプロッタ表示
       }
