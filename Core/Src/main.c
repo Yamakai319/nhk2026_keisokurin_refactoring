@@ -36,7 +36,7 @@
 /* USER CODE BEGIN PD */
 #define CMD_VEL_FEEDBACK 0x101
 #define CAN_ID_QUATERNION 0x102
-#define CAN_ID_STATE 0x103
+#define CAN_ID_STEP_STATE 0x103
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -388,7 +388,7 @@ int main(void)
       float txdata_s[1] = {step_state};
       uint8_t txdata3_u8[4] = {0};
       float_to_u8(txdata_s, txdata3_u8, 1);
-      CAN_SEND(CMD_VEL_FEEDBACK, FDCAN_DLC_BYTES_4, txdata3_u8, &hfdcan1, &TxHeader);
+      CAN_SEND(CAN_ID_STEP_STATE, FDCAN_DLC_BYTES_4, txdata3_u8, &hfdcan1, &TxHeader);
 	    
       //以下デバッグ用
       print_counter++;
