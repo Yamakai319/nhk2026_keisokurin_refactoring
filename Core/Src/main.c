@@ -36,6 +36,7 @@
 /* USER CODE BEGIN PD */
 #define CMD_VEL_FEEDBACK 0x101
 #define CAN_ID_QUATERNION 0x102
+#define CAN_ID_STATE 0x103
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -93,6 +94,8 @@ float a_Ez = 0.0f;
 float accelCVR; //mgをm/s^2に変換する時に掛ける
 float vz = 0.0f; //z軸方向の速度
 float z = 0.0f; //デバッグ用高さ
+int up;
+int step_state;
 //計測輪制御の変数
 volatile int value[3];
 volatile int sum_value[3];
@@ -262,7 +265,10 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){ //タイマー割�
         }
 
         z += vz * dt;
-        //z *= 0.999f;
+        z *= 0.999f;
+        if (z >= 0.15) {
+
+        }
     }
     if (isSettingWheel == 0) { // 計測輪有効のとき
         value[0] = (float)read_encoder_value(1);
@@ -336,6 +342,8 @@ int main(void)
   MX_TIM8_Init();
   MX_SPI2_Init();
   /* USER CODE BEGIN 2 */
+  HAL_Delay(2000);
+
   if (HAL_OK != interboard_comms_CAN_RxTxSettings_init(&TxHeader)) Error_Handler();
   HAL_TIM_Base_Start_IT(&htim6);
   HAL_TIM_Encoder_Start(&htim1, TIM_CHANNEL_ALL);
@@ -380,7 +388,7 @@ int main(void)
         //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
         //printf("accel_x:%d,accel_y:%d,accel_z:%d,",(int)accel_x,(int)accel_y,(int)accel_z);
         //printf("a_Ez:%.2f,",a_Ez - def_az);
-        //printf("%.4f,%.4f,%.4f,%.4f\r\n", -q[0], q[1], q[2], q[3]); //unity表示
+        printf("%.4f,%.4f,%.4f,%.4f\r\n", -q[0], q[1], q[2], q[3]); //unity表示
         printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
         //printf("vz:%.4f,",vz);
         //printf("z:%.4f,",z);
