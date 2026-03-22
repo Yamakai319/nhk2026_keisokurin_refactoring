@@ -37,6 +37,7 @@
 #define CMD_VEL_FEEDBACK 0x101
 #define CAN_ID_QUATERNION 0x102
 #define CAN_ID_STEP_STATE 0x103
+#define M_PI 3.14159265358979323846 //math.hから除外されたとき用
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
