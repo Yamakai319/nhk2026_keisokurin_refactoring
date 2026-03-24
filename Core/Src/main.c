@@ -91,6 +91,8 @@ float roll, pitch, yaw;
 GPIO_TypeDef* const IMU_CS_PORTS[3] = {IMU1_CS_GPIO_Port, IMU2_CS_GPIO_Port, IMU3_CS_GPIO_Port};
 const uint16_t IMU_CS_PINS[3]       = {IMU1_CS_Pin, IMU2_CS_Pin, IMU3_CS_Pin};
 float def_az = 0.0f;
+float a_Ex = 0.0f;
+float a_Ey = 0.0f;
 float a_Ez = 0.0f;
 float accelCVR; //mgをm/s^2に変換する時に掛ける
 float vz = 0.0f; //z軸方向の速度
@@ -251,6 +253,9 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){ //タイマー割�
         MadgwickAHRSupdateIMU(gyro_x, gyro_y, gyro_z, accel_x, accel_y, accel_z, dt);
         getEulerAngles(); //デバッグ用: クォータニオンをオイラー角に変換
 
+        // 地球基準のx, y, z軸
+        a_Ex = (q[0]*q[0] + q[1]*q[1] - q[2]*q[2] - q[3]*q[3]) * accel_x + 2.0f * (q[1]*q[2] - q[0]*q[3]) * accel_y + 2.0f * (q[1]*q[3] + q[0]*q[2]) * accel_z;
+        a_Ey = 2.0f * (q[1]*q[2] + q[0]*q[3]) * accel_x + (q[0]*q[0] - q[1]*q[1] + q[2]*q[2] - q[3]*q[3]) * accel_y + 2.0f * (q[2]*q[3] - q[0]*q[1]) * accel_z;
         a_Ez = 2.0f * (q[1]*q[3] - q[0]*q[2]) * accel_x + 2.0f * (q[2]*q[3] + q[0]*q[1]) * accel_y + (q[0]*q[0] - q[1]*q[1] - q[2]*q[2] + q[3]*q[3]) * accel_z;
 
         if (fabs(a_Ez - def_az) < 5.0f) {// 【静止中・等速中】
@@ -277,6 +282,13 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){ //タイマー割�
         if (fabs(z) < 0.05f) {
           isCrossingStep = false; 
         }
+
+        if (fabs(a_Ex) < 0.5f) a_Ex = 0.0f;
+        if (fabs(a_Ey) < 0.5f) a_Ey = 0.0f;
+        vx += a_Ex;
+        vy += a_Ey;
+        //vx *= 0.999f;
+        //vy *= 0.999f;
     }
     if (isSettingWheel == 0) { // 計測輪有効のとき
         value[0] = (float)read_encoder_value(1);
