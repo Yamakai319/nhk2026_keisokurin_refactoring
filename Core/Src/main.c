@@ -37,6 +37,7 @@
 #define CMD_VEL_FEEDBACK 0x101
 #define CAN_ID_QUATERNION 0x102
 #define CAN_ID_STEP_STATE 0x103
+#define CAN_ID_VEL_FEEDBACK2 0x104
 #define M_PI 3.14159265358979323846 //math.hから除外されたとき用
 /* USER CODE END PD */
 
@@ -283,12 +284,12 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){ //タイマー割�
           isCrossingStep = false; 
         }
 
-        if (fabs(a_Ex) < 0.5f) a_Ex = 0.0f;
-        if (fabs(a_Ey) < 0.5f) a_Ey = 0.0f;
-        vx += a_Ex;
-        vy += a_Ey;
-        //vx *= 0.999f;
-        //vy *= 0.999f;
+        if (fabs(a_Ex) < 5.0f) a_Ex = 0.0f;
+        if (fabs(a_Ey) < 5.0f) a_Ey = 0.0f;
+        vx += a_Ex * accelCVR * dt;
+        vy += a_Ey * accelCVR * dt;
+        vx *= 0.999f;
+        vy *= 0.999f;
     }
     if (isSettingWheel == 0) { // 計測輪有効のとき
         value[0] = (float)read_encoder_value(1);
@@ -393,6 +394,11 @@ int main(void)
       float_to_u8(txdata_q, txdata1_u8, 4);
       CAN_SEND(CAN_ID_QUATERNION, FDCAN_DLC_BYTES_16, txdata1_u8, &hfdcan1, &TxHeader);
 
+      float txdata_v[2] = {vx, vy};
+      uint8_t txdata4_u8[8] = {0};
+      float_to_u8(txdata_v, txdata4_u8, 2);
+      CAN_SEND(CAN_ID_VEL_FEEDBACK2, FDCAN_DLC_BYTES_8, txdata4_u8, &hfdcan1, &TxHeader);
+
       float txdata_f[3] = {filtered_vx, filtered_vy, filtered_theta};
       uint8_t txdata2_u8[12] = {0};
       float_to_u8(txdata_f, txdata2_u8, 3);
@@ -407,17 +413,18 @@ int main(void)
       print_counter++;
       if (print_counter >= 500) { // 100回に1回（＝100ms周期、10Hz）
         print_counter = 0; // カウンタをリセット
-        //printf(">"); //シリアルプロッタ表示
+        printf(">"); //シリアルプロッタ表示
         //IMU
         //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
         //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
         //printf("accel_x:%d,accel_y:%d,accel_z:%d,",(int)accel_x,(int)accel_y,(int)accel_z);
         //printf("a_Ez:%.2f,",a_Ez - def_az);
-        printf("%.4f,%.4f,%.4f,%.4f\r\n", -q[0], q[1], q[2], q[3]); //unity表示
-        printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
+        //printf("%.4f,%.4f,%.4f,%.4f\r\n", -q[0], q[1], q[2], q[3]); //unity表示
+        //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
+        printf("vx:%.4f,vy:%.4f,",vx, vy);
         //printf("vz:%.4f,",vz);
         //printf("z:%.4f,",z);
-        printf("step:%d",step_state);
+        //printf("step:%d",step_state);
     
         //計測輪
         //printf("%d",isSettingWheel);
@@ -427,7 +434,7 @@ int main(void)
         //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
         //printf("x:%.4f,y:%.4f,w:%.4f,",x,y,w);
     
-        //printf("\r\n"); //シリアルプロッタ表示
+        printf("\r\n"); //シリアルプロッタ表示
       }
     }
     /* USER CODE END WHILE */
@@ -1065,6 +1072,8 @@ void resetBias(){
   gyro_z_bias = gyro_z_bias *G_sensitivity * 0.001f / 3.0f;
   def_az = def_az * A_sensitivity *0.001f / 3.0f;
   accelCVR = 9.80665f/def_az;
+  vx = 0.0f;
+  vy = 0.0f;
   isSettingBias = 0;
 }
 void resetWheel(){
