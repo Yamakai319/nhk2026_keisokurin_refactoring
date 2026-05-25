@@ -83,7 +83,7 @@ float gyro_y_bias = 0.0f;
 float gyro_z_bias = 0.0f;
 const float G_sensitivity = 0.070f;
 const float A_sensitivity = 0.488f;
-const float GYRO_Z_SCALE = 0.9965f;
+const float GYRO_Z_SCALE = 0.9965f; //要変更
 float cos_30, sin_30;
 bool isSettingBias = 1;
 bool isSettingWheel = 1;
@@ -413,15 +413,15 @@ int main(void)
       print_counter++;
       if (print_counter >= 500) { // 100回に1回（＝100ms周期、10Hz）
         print_counter = 0; // カウンタをリセット
-        printf(">"); //シリアルプロッタ表示
+        //printf(">"); //シリアルプロッタ表示
         //IMU
         //printf("1:%d,2:%d,3:%d\r\n",whoami,whoami2,whoami3);
         //printf("gyro_x:%d,gyro_y:%d,gyro_z:%d,\r\n",(int)gyro_x,(int)gyro_y,(int)gyro_z);
         //printf("accel_x:%d,accel_y:%d,accel_z:%d,",(int)accel_x,(int)accel_y,(int)accel_z);
         //printf("a_Ez:%.2f,",a_Ez - def_az);
-        //printf("%.4f,%.4f,%.4f,%.4f\r\n", -q[0], q[1], q[2], q[3]); //unity表示
+        printf("%.4f,%.4f,%.4f,%.4f\r\n", -q[0], q[1], q[2], q[3]); //unity表示
         //printf("yaw:%.2f,pitch:%.2f,roll:%.2f\r\n",yaw,pitch,roll);
-        printf("vx:%.4f,vy:%.4f,",vx, vy);
+        //printf("vx:%.4f,vy:%.4f,",vx, vy);
         //printf("vz:%.4f,",vz);
         //printf("z:%.4f,",z);
         //printf("step:%d",step_state);
@@ -434,7 +434,7 @@ int main(void)
         //printf("vx':%.4f,vy':%.4f,vz':%.4f,\r\n",filtered_x,filtered_y,filtered_theta);
         //printf("x:%.4f,y:%.4f,w:%.4f,",x,y,w);
     
-        printf("\r\n"); //シリアルプロッタ表示
+        //printf("\r\n"); //シリアルプロッタ表示
       }
     }
     /* USER CODE END WHILE */
@@ -982,10 +982,10 @@ void INIT_IMU(int port){
   LSM6_Write(0x12, 0x44,port); // CTRL3: reboot,BDU有効化,アドレス自動インクリメント有効化
   /*ジャイロの初期化*/
   LSM6_Write(0x15, 0x04,port); // CTRL6: FS=±2000dps
-  LSM6_Write(0x11, 0x06,port); // CTRL2: ODR=120Hz
+  LSM6_Write(0x11, 0x10,port); // CTRL2: ODR=1.92kHz
   /*加速度の初期化*/
   LSM6_Write(0x17, 0x03,port); // CTRL8: FS=±16g
-  LSM6_Write(0x10, 0x06,port); // CTRL1: ODR=120Hz
+  LSM6_Write(0x10, 0x10,port); // CTRL1: ODR=1.92kHz
 }
 
 float invSqrt(float x){
