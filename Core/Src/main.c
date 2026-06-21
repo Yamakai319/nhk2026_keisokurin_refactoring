@@ -138,7 +138,8 @@ static void MX_SPI2_Init(void);
 /* USER CODE BEGIN PFP */
 void interboard_comms_CAN_filter_init(FDCAN_FilterTypeDef *Hfdcan_Filter_Settings);
 void interboard_comms_CAN_txheader_init(FDCAN_TxHeaderTypeDef *Htxheader);
-HAL_StatusTypeDef interboard_comms_CAN_RxTxSettings_init(FDCAN_TxHeaderTypeDef *Htxheader);HAL_StatusTypeDef CAN_SEND(uint32_t CANID, uint32_t DataLength, uint8_t *txdata, FDCAN_HandleTypeDef *hfdcan, FDCAN_TxHeaderTypeDef *htxheader);
+HAL_StatusTypeDef interboard_comms_CAN_RxTxSettings_init(FDCAN_TxHeaderTypeDef *Htxheader);
+HAL_StatusTypeDef CAN_SEND(uint32_t CANID, uint32_t DataLength, uint8_t *txdata, FDCAN_HandleTypeDef *hfdcan, FDCAN_TxHeaderTypeDef *htxheader);
 void u8_to_int(uint8_t *req, int32_t *des, uint32_t uint8_len);
 void u8_to_float(uint8_t *req, float *des, uint32_t uint8_len);
 void float_to_u8(float *req, uint8_t *des, uint32_t float_len);
